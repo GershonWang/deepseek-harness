@@ -16,6 +16,12 @@ command:
 
 base: org.deepin.base/25.2.2
 
+# DTK/Qt6 运行时：客户端是开发者工具，用户会在容器内编译、测试并运行 DTK/Qt 程序。
+# 该 runtime 基于 org.deepin.base/25.2.2，提供 DTK Widget 与 Qt6 的运行库（.so）；
+# 头文件、moc/qmake 与 g++ 等编译工具由工具链市场（~/.dsh-tools）另行提供。
+# 版本必须与 base 同线（25.2.2），不要换成 org.deepin.Runtime/23.x。
+runtime: org.deepin.runtime.dtk/25.2.2.9
+
 # 组装式构建：重工具链（pnpm/tsc/tsdown/electron-builder/Electron 下载）全部在宿主机跑，
 # 先在仓库根运行 sh apps/linyaps/desktop-linglong/prepare-offline.sh 生成 stage/ 产物，
 # 本段只在容器内复制组装。
