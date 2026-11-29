@@ -59,3 +59,7 @@ native/system/test/bin/
 com.deepseek.dsh-desktop_*.uab
 com.deepseek.dsh-desktop-official_*.uab
 com.deepseek.dsh-desktop-dual_*.uab
+
+# Node heap snapshots and fatal-error reports that the source launchers write to the repository root.
+/Heap.*.heapsnapshot
+/report.*.json
