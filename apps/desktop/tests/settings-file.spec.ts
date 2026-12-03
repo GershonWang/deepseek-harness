@@ -288,3 +288,41 @@ it.each([false, true])('leaves an uncertain write for explicit recovery, committ
     kind: 'ready', channel: committed ? 'stable' : 'nightly', unlocked: true, configVersion: '1',
   })
 })
+
+it('saves window geometry at the document root without touching update preferences', async () => {
+  const { file } = await fixture('{"version":"1","updates":{"channel":"nightly","channelUnlocked":true},"keep":true}')
+  await file.saveWindow({ width: 1000, height: 700, x: 120, y: 80, maximized: true })
+  expect(JSON.parse(await readFile(file.path, 'utf8'))).toEqual({
+    version: '1',
+    updates: { channel: 'nightly', channelUnlocked: true },
+    keep: true,
+    window: { width: 1000, height: 700, x: 120, y: 80, maximized: true },
+  })
+  // 反向也必须成立：保存更新偏好不能覆盖几何，两者是不同的消费者。
+  await file.saveUpdates({ allowTestAuthPopupWindow: true })
+  expect(JSON.parse(await readFile(file.path, 'utf8'))).toMatchObject({
+    window: { width: 1000, height: 700, x: 120, y: 80, maximized: true },
+    updates: { channel: 'nightly', channelUnlocked: true, allowTestAuthPopupWindow: true },
+  })
+})
+
+it('keeps a corrupt window entry from blocking preference reads or later saves', async () => {
+  const raw = '{"version":"1","updates":{"channel":"nightly","channelUnlocked":true},"window":{"width":"wide"}}'
+  const { root, file } = await fixture(raw)
+  expect(await file.read()).toMatchObject({ kind: 'ready', fields: { channel: { kind: 'valid', value: 'nightly' } } })
+  expect((await readDesktopSettings(root)).window).toBeUndefined()
+  expect(await new DesktopUpdateSettings(root).load()).toMatchObject({ kind: 'ready', channel: 'nightly' })
+  await file.saveWindow({ width: 1200, height: 800, x: 0, y: 0, maximized: false })
+  expect(JSON.parse(await readFile(file.path, 'utf8'))).toMatchObject({
+    updates: { channel: 'nightly' },
+    window: { width: 1200, height: 800, maximized: false },
+  })
+})
+
+it('classifies a failed window write under its own operation', async () => {
+  const { file } = await fixture('{}')
+  vi.spyOn(atomic, 'writeFileAtomic').mockRejectedValue(new Error('write failed'))
+  await expect(file.saveWindow({ width: 1000, height: 700, x: 0, y: 0, maximized: false })).rejects.toMatchObject({
+    problem: { kind: 'write', operation: 'save-window', effect: 'unknown' },
+  })
+})

@@ -23,7 +23,7 @@ it('creates a discoverable version 1 default file on first launch without touchi
   const { userData, path } = fixture()
   rmSync(join(userData, 'desktop'), { recursive: true })
   writeFileSync(join(userData, 'keybindings.json'), 'existing shortcuts\n')
-  expect(await readDesktopSettings(userData)).toEqual({ updates: { allowTestAuthPopupWindow: false } })
+  expect(await readDesktopSettings(userData)).toEqual({ updates: { allowTestAuthPopupWindow: false }, window: undefined })
   expect(readFileSync(path, 'utf8')).toBe('{\n  "version": "1",\n  "updates": {\n    "allowTestAuthPopupWindow": false\n  }\n}\n')
   expect(readFileSync(join(userData, 'keybindings.json'), 'utf8')).toBe('existing shortcuts\n')
 })
@@ -87,4 +87,27 @@ it('continues with defaults even when warning output fails', async () => {
   vi.mocked(console.warn).mockImplementation(() => { throw new Error('output unavailable') })
   expect((await readDesktopSettings(userData)).updates.allowTestAuthPopupWindow).toBe(false)
   expect(readFileSync(path, 'utf8')).toBe('{')
+})
+
+it('restores the saved window geometry next to the popup preference', async () => {
+  const { userData, path } = fixture()
+  const window = { width: 1000, height: 700, x: 120, y: 80, maximized: true }
+  writeFileSync(path, JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: true }, window }))
+  expect(await readDesktopSettings(userData)).toEqual({
+    updates: { allowTestAuthPopupWindow: true },
+    window,
+  })
+})
+
+it('ignores a corrupt window entry without suspending the popup preference or rewriting the file', async () => {
+  const { userData, path } = fixture()
+  // 几何字段级校验独立完成：坏坐标只退回默认尺寸，弹窗偏好仍按文件内容生效。
+  const raw = JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: true }, window: { width: 'wide' } })
+  writeFileSync(path, raw)
+  expect(await readDesktopSettings(userData)).toEqual({
+    updates: { allowTestAuthPopupWindow: true },
+    window: undefined,
+  })
+  expect(console.warn).not.toHaveBeenCalled()
+  expect(readFileSync(path, 'utf8')).toBe(raw)
 })

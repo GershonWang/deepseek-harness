@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
+import type { DesktopWindowState } from './window-state.ts'
 
 /** Current generation written on startup initialization, legacy migration, and explicit UI saves. */
 export const DESKTOP_SETTINGS_VERSION = '1' as const
@@ -15,6 +16,9 @@ const preferencesSchema = z.object({
 const documentSchema = z.looseObject({
   version: z.literal(DESKTOP_SETTINGS_VERSION).optional(),
   updates: z.looseObject({}).optional(),
+  // 窗口几何故意只做「是个对象」的宽松校验：字段级校验在 window-state 里独立完成，
+  // 一个损坏的坐标不能把整份文档判成结构错误，否则更新通道会跟着停摆。
+  window: z.looseObject({}).optional(),
 })
 
 /** Known field values before consumers supply defaults for absent fields. */
@@ -26,7 +30,7 @@ export type DesktopSettingsProblem =
   | { kind: 'read' }
   | { kind: 'invalid'; reason: 'json' | 'structure' }
   | { kind: 'invalid'; reason: 'field'; field: keyof DesktopUpdatePreferences }
-  | { kind: 'write'; operation: 'initialize' | 'save'; effect: 'unchanged' | 'unknown' | 'written' }
+  | { kind: 'write'; operation: 'initialize' | 'save' | 'save-window'; effect: 'unchanged' | 'unknown' | 'written' }
 
 /** A storage or validation failure; business consumers decide fallback or suspension. */
 export class DesktopSettingsFileError extends Error {
@@ -162,7 +166,24 @@ export class DesktopSettingsFile {
     if (result.kind === 'error') throw result.error
   }
 
-  private async mutate(request: { kind: 'initialize' } | { kind: 'save'; updates: Partial<DesktopUpdatePreferences> }): Promise<DesktopSettingsRead> {
+  /**
+   * Persist the main-window geometry without touching update preferences.
+   *
+   * The document keeps the two consumers apart: this write replaces the root `window` field and
+   * leaves `updates` (including invalid or unknown entries) untouched, while `saveUpdates` does
+   * the reverse. Neither operation upgrades the version, because geometry is additive.
+   * @param state - Geometry that already passed `window-state` validation.
+   * @returns After atomic replacement and lock release; otherwise throws DesktopSettingsFileError.
+   */
+  async saveWindow(state: DesktopWindowState): Promise<void> {
+    const result = await this.mutate({ kind: 'save-window', window: state })
+    if (result.kind === 'error') throw result.error
+  }
+
+  private async mutate(request:
+  | { kind: 'initialize' }
+  | { kind: 'save'; updates: Partial<DesktopUpdatePreferences> }
+  | { kind: 'save-window'; window: DesktopWindowState }): Promise<DesktopSettingsRead> {
     let effect: 'unchanged' | 'unknown' | 'written' = 'unchanged'
     try {
       await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
@@ -191,7 +212,9 @@ export class DesktopSettingsFile {
           return this.inspect(next)
         }
         const document = current.kind === 'ready' ? current.document : {}
-        const next = { ...document, version: DESKTOP_SETTINGS_VERSION, updates: { ...document.updates, ...request.updates } }
+        const next = request.kind === 'save-window'
+          ? { ...document, version: DESKTOP_SETTINGS_VERSION, window: request.window }
+          : { ...document, version: DESKTOP_SETTINGS_VERSION, updates: { ...document.updates, ...request.updates } }
         const raw = `${JSON.stringify(next, null, 2)}\n`
         effect = 'unknown'
         await writeFileAtomic(this.path, raw, { mode: 0o600 })
