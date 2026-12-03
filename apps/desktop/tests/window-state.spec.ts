@@ -25,16 +25,19 @@ it.each([
   expect(parseWindowState(raw)).toEqual(expected)
 })
 
-it.each([
+// 表里混有类型错误的取值，列成 unknown 才能表达「文件里可能出现的任意内容」。
+const invalid: Array<[string, unknown]> = [
   ['a missing field', { width: 1000, height: 700, x: 0, maximized: false }],
-  ['a string dimension', saved({ width: '1000' })],
-  ['a fractional dimension', saved({ width: 1000.5 })],
-  ['a width below the minimum', saved({ width: MINIMUM_WINDOW_SIZE.width - 1 })],
-  ['a height below the minimum', saved({ height: MINIMUM_WINDOW_SIZE.height - 1 })],
+  ['a string dimension', { ...saved(), width: '1000' }],
+  ['a fractional dimension', { ...saved(), width: 1000.5 }],
+  ['a width below the minimum', { ...saved(), width: MINIMUM_WINDOW_SIZE.width - 1 }],
+  ['a height below the minimum', { ...saved(), height: MINIMUM_WINDOW_SIZE.height - 1 }],
   ['a non-boolean maximized flag', { ...saved(), maximized: 'yes' }],
   ['an unknown root value', null],
   ['a truncated document', {}],
-])('rejects %s instead of restoring nonsense', (_name, raw) => {
+]
+
+it.each(invalid)('rejects %s instead of restoring nonsense', (_name, raw) => {
   expect(parseWindowState(raw)).toBeUndefined()
 })
 
