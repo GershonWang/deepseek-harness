@@ -60,6 +60,9 @@ const harness = await vi.hoisted(async () => {
   const windows: FakeWindow[] = []
   let windowFailure: Error | undefined
   const powerMonitor = new EventEmitter()
+  // 主窗口恢复几何时会读显示器工作区；默认单屏 1920×1080，个别用例可以替换。
+  const displays = [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }]
+  const screen = { getAllDisplays: () => displays }
   const hosts: FakeHost[] = []
   const handlers = new Map<string, InvokeHandler>()
   let pluginsEnabled = false
@@ -158,6 +161,15 @@ const harness = await vi.hoisted(async () => {
     setMenu() {}
     getContentBounds() { return { x: 0, y: 0, width: 900, height: 650 } }
     setBounds() {}
+    /**
+     * 几何采样读取的还原矩形。默认 0 尺寸，让不关心窗口记忆的用例不会被写盘副作用打扰；
+     * 需要断言「关闭即保存」的用例显式赋值。
+     */
+    normalBounds = { x: 0, y: 0, width: 0, height: 0 }
+    readonly getNormalBounds = vi.fn(() => this.normalBounds)
+    maximized = false
+    readonly maximize = vi.fn(() => { this.maximized = true })
+    isMaximized() { return this.maximized }
     setTitle = vi.fn()
     destroy() { this.destroyed = true; this.emit('closed') }
     close() {
@@ -243,7 +255,7 @@ const harness = await vi.hoisted(async () => {
   const shellDialog = { isOpen: false, focus: vi.fn() }
   return {
     failWindow(error: Error) { windowFailure = error },
-    windows, views, hosts, handlers, app, FakeWindow, FakeView, FakeHost, powerMonitor, nativeTheme, analytics,
+    windows, views, hosts, handlers, app, FakeWindow, FakeView, FakeHost, powerMonitor, screen, displays, nativeTheme, analytics,
     trays, FakeTray, backgroundNotice, shellDialog,
     menu, popup, socketHeaders: vi.fn(), connectWelcome: vi.fn(), removeLegacyHostCookies: vi.fn(async () => {}), hostCookies: {},
     loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
@@ -307,6 +319,7 @@ const harness = await vi.hoisted(async () => {
       backgroundNotice.markerPath = undefined
       shellDialog.isOpen = false
       powerMonitor.removeAllListeners()
+      displays.splice(0, displays.length, { workArea: { x: 0, y: 0, width: 1920, height: 1080 } })
       app.isPackaged = true
       windowFailure = undefined
       pluginsEnabled = false
@@ -364,6 +377,7 @@ vi.mock('electron', () => ({
   } },
   protocol: { registerSchemesAsPrivileged: vi.fn(), handle: harness.protocolHandle },
   powerMonitor: harness.powerMonitor,
+  screen: harness.screen,
   Tray: harness.FakeTray,
   nativeImage: { createFromPath: (path: string) => ({ path }) },
 }))
@@ -1869,6 +1883,68 @@ describe('desktop main startup', () => {
     host.exited.resolve()
     await harness.quitCompleted.promise
     expect(harness.trays[0]!.destroy).toHaveBeenCalledOnce()
+  })
+
+  it('starts the main window at the default size when no geometry was saved', async () => {
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ width: 1280, height: 820, minWidth: 520, minHeight: 600 })
+    expect(window.options).not.toHaveProperty('x')
+    expect(window.maximize).not.toHaveBeenCalled()
+  })
+
+  it('restores the saved geometry and maximizes before the window is shown', async () => {
+    const path = join(harness.app.getPath('userData'), 'desktop', 'settings.json')
+    mkdirSync(join(harness.app.getPath('userData'), 'desktop'), { recursive: true })
+    writeFileSync(path, JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: false },
+      window: { width: 1000, height: 700, x: 120, y: 80, maximized: true } }))
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ width: 1000, height: 700, x: 120, y: 80 })
+    expect(window.maximize).toHaveBeenCalledOnce()
+    await vi.waitFor(() => { expect(window.show).toHaveBeenCalled() })
+    // 先最大化再显示：用户不应看到还原矩形闪一下再跳到最大化。
+    expect(window.maximize.mock.invocationCallOrder[0]).toBeLessThan(window.show.mock.invocationCallOrder[0]!)
+  })
+
+  it('keeps a saved size but drops an off-screen position after the display layout changes', async () => {
+    const path = join(harness.app.getPath('userData'), 'desktop', 'settings.json')
+    mkdirSync(join(harness.app.getPath('userData'), 'desktop'), { recursive: true })
+    writeFileSync(path, JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: false },
+      window: { width: 1000, height: 700, x: 3000, y: 500, maximized: false } }))
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ width: 1000, height: 700 })
+    expect(window.options).not.toHaveProperty('x')
+    expect(window.maximize).not.toHaveBeenCalled()
+  })
+
+  it('remembers the geometry when the window closes to the tray', async () => {
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    window.normalBounds = { x: 40, y: 60, width: 1200, height: 800 }
+    window.maximized = true
+    window.close()
+    const path = join(harness.app.getPath('userData'), 'desktop', 'settings.json')
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({
+        window: { width: 1200, height: 800, x: 40, y: 60, maximized: true },
+      })
+    })
+  })
+
+  it('remembers the geometry when the application quits without a window close', async () => {
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    window.normalBounds = { x: 12, y: 34, width: 1100, height: 760 }
+    harness.app.quit()
+    await vi.advanceTimersByTimeAsync(0)
+    const path = join(harness.app.getPath('userData'), 'desktop', 'settings.json')
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({
+        window: { width: 1100, height: 760, x: 12, y: 34, maximized: false },
+      })
+    })
   })
 
   it('routes closing through the tray confirmation and keeps the Host running', async () => {

@@ -4,11 +4,18 @@ import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update-settings.ts'
-import { isDesktopUpdateChannel } from './settings-file.ts'
+import { DesktopSettingsFile, isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { hideMenuBar } from './menu-bar.ts'
 import { readPackageVersion } from './package-version.ts'
+import {
+  DEFAULT_WINDOW_SIZE,
+  MINIMUM_WINDOW_SIZE,
+  captureWindowState,
+  restorePlacement,
+  type WindowPlacement,
+} from './window-state.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +30,7 @@ import {
   nativeImage,
   nativeTheme,
   protocol,
+  screen,
   session,
   shell,
   type IpcMainEvent,
@@ -305,12 +313,18 @@ function platformLoginUrl(authorizeUrl: string): string {
   return url.href
 }
 
-function createWindow(preload: string, show = false, primary = false, updatesAvailable = false): BrowserWindow {
+function createWindow(
+  preload: string,
+  show = false,
+  primary = false,
+  updatesAvailable = false,
+  placement?: WindowPlacement,
+): BrowserWindow {
   const window = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 520,
-    minHeight: 600,
+    // 上次退出时的几何；首次启动或记录不可用时回退默认尺寸，位置交给窗口系统居中。
+    ...(placement?.bounds ?? DEFAULT_WINDOW_SIZE),
+    minWidth: MINIMUM_WINDOW_SIZE.width,
+    minHeight: MINIMUM_WINDOW_SIZE.height,
     show,
     ...(process.platform === 'win32' && primary ? {
       backgroundColor: chromeFallbackFill(),
@@ -501,6 +515,20 @@ async function offerProfileMigration(
 
 async function main(): Promise<void> {
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
+  // 主窗口几何与更新偏好共用 desktop/settings.json；写入点只有关闭与退出两处。
+  const windowSettings = new DesktopSettingsFile(app.getPath('userData'))
+  // 启动时读到的几何。窗口被销毁后重建（单实例激活、Dock 唤起）时用它恢复，
+  // 每次采样都会更新，所以重建拿到的是最近一次用户摆放的尺寸而不是启动快照。
+  let lastWindowState = desktopSettings.window
+  const persistWindowState = (window: BrowserWindow): void => {
+    const state = captureWindowState(window)
+    if (state === undefined) return
+    lastWindowState = state
+    // 写入失败只影响下次启动的还原，不能打断关闭或退出流程。
+    void windowSettings.saveWindow(state).catch((error: unknown) => {
+      console.warn('desktop window state: not saved', error)
+    })
+  }
   void pruneCrashReports(app.getPath('logs'))
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
@@ -1179,7 +1207,7 @@ async function main(): Promise<void> {
   ipcMain.on(DESKTOP_IPC.onboardingActive, (event, active: unknown) => {
     const window = mainWindow
     if (window === undefined || !fromProductDocument(event) || typeof active !== 'boolean') return
-    window.setMinimumSize(active ? 960 : 520, 600)
+    window.setMinimumSize(active ? 960 : MINIMUM_WINDOW_SIZE.width, MINIMUM_WINDOW_SIZE.height)
     if (active) {
       const { width, height } = window.getBounds()
       if (width < 960) window.setSize(960, height)
@@ -1735,13 +1763,18 @@ async function main(): Promise<void> {
     }
   }
   const createMainWindow = (): BrowserWindow => {
-    const window = createWindow(appPreload, false, true, updatesAvailable)
+    const placement = restorePlacement(lastWindowState, screen.getAllDisplays().map(display => display.workArea))
+    const window = createWindow(appPreload, false, true, updatesAvailable, placement)
+    // 首次显示前完成最大化，避免用户先看到还原矩形、再看到窗口跳到最大化。
+    if (placement?.maximized === true) window.maximize()
     mainWindow = window
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
     // Closing hides: the page and the Host keep running, and the next show resumes the same document.
     window.on('close', (event) => {
+      // 关闭即隐藏，先记住用户此刻摆放的几何；真退出由 finishQuit 补写一次。
+      if (!quitting) persistWindowState(window)
       if (quitting || shellInstallerOwnsQuit || sessionEnding) return
       event.preventDefault()
       if (updateDialog.isOpen) { updateDialog.focus(); return }
@@ -1927,6 +1960,9 @@ async function main(): Promise<void> {
   if (process.platform !== 'win32') powerMonitor.on('shutdown', () => { sessionEnding = true })
   const finishQuit = (): void => {
     quitting = true
+    // 退出路径不会走 close 的保存分支（quitting 已置位），在这里补写一次；
+    // 此时窗口仍然存活，最大化也会按还原矩形记录。
+    if (mainWindow !== undefined && !mainWindow.isDestroyed()) persistWindowState(mainWindow)
     shuttingDown = true
     updateJournal?.action('quit-requested')
     quitConfirmation.dispose()
