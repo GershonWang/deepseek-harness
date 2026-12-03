@@ -159,7 +159,23 @@ export class DesktopAboutWindow {
       // The document submits a destination it displayed; anything else is not from this view.
       if (!ABOUT_REPOSITORIES.includes(value)) throw new Error('desktop about: unoffered repository URL')
       await shell.openExternal(value)
+      // The window exists to hand this address to the browser, so it steps aside once
+      // the browser has it; the rejected open above throws before this point and keeps
+      // the window up, where the same row can be tried again.
+      this.close(window)
     })
+  }
+
+  /**
+   * Close the window after it handed a repository address to the browser.
+   *
+   * A window already gone, or one replaced by a later `show()`, is left alone: only
+   * the window that answered this request may be dismissed with it.
+   * @param window - window whose external open just succeeded.
+   */
+  private close(window: BrowserWindow): void {
+    if (this.window !== window || window.isDestroyed()) return
+    window.close()
   }
 
   /** Withdraw every channel this module owns, whether or not a window is still open. */

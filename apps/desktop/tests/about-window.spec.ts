@@ -30,6 +30,7 @@ const fixture = await vi.hoisted(async () => {
     isDestroyed() { return this.destroyed }
     isMinimized() { return false }
     restore() { this.restored() }
+    close() { this.destroyed = true; this.emit('closed') }
     destroy() { this.destroyed = true; this.emit('closed') }
   }
   return { handlers, windows, clipboard, openExternal, FakeWindow }
@@ -146,11 +147,31 @@ it('copies the package ID through main and confirms the write', async () => {
 it('opens only a repository it displayed', async () => {
   const f = setup()
   f.window.show()
-  await invoke(ABOUT_IPC.open, ABOUT_REPOSITORIES[0])
-  expect(fixture.openExternal).toHaveBeenCalledWith(ABOUT_IDENTITY.upstreamRepo)
   await expect(invoke(ABOUT_IPC.open, 'https://example.com')).rejects.toThrow(/unoffered/)
   await expect(invoke(ABOUT_IPC.open, 42)).rejects.toThrow(/invalid/)
+  expect(fixture.openExternal).not.toHaveBeenCalled()
+  await invoke(ABOUT_IPC.open, ABOUT_REPOSITORIES[0])
+  expect(fixture.openExternal).toHaveBeenCalledWith(ABOUT_IDENTITY.upstreamRepo)
   expect(fixture.openExternal).toHaveBeenCalledOnce()
+})
+
+it('closes itself once the browser has the repository', async () => {
+  const f = setup()
+  f.window.show()
+  const window = fixture.windows[0]!
+  await invoke(ABOUT_IPC.open, ABOUT_REPOSITORIES[1])
+  // 关于窗口的职责是把这个地址交给浏览器；交出去之后它就该让出位置，而不是留在屏幕上。
+  expect(window.destroyed).toBe(true)
+  expect(fixture.handlers.size).toBe(0)
+})
+
+it('stays open when the browser open fails, so the same row can be tried again', async () => {
+  const f = setup()
+  f.window.show()
+  fixture.openExternal.mockRejectedValueOnce(new Error('no browser'))
+  await expect(invoke(ABOUT_IPC.open, ABOUT_REPOSITORIES[0])).rejects.toThrow(/no browser/)
+  expect(fixture.windows[0]!.destroyed).toBe(false)
+  expect(fixture.handlers.has(ABOUT_IPC.open)).toBe(true)
 })
 
 it('rejects any document but its own and withdraws every channel on disposal', async () => {
