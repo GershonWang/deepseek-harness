@@ -148,8 +148,8 @@ function renderActions(tool, meta) {
       }))]
       if (fallback !== undefined) {
         const label = fallback.version === ''
-          ? `${view.labels.bundledActiveLabel} ${fallback.name}`
-          : `${view.labels.bundledActiveLabel} ${fallback.name} ${fallback.version}`
+          ? `${view.bundledActiveLabel} ${fallback.name}`
+          : `${view.bundledActiveLabel} ${fallback.name} ${fallback.version}`
         options.push(h('option', { value: bundledValue, selected: tool.inactive, text: label }))
       }
       selector = h('select', {
@@ -226,7 +226,8 @@ function metaText(tool) {
   // 否则卡片会显示"版本 X"像是还没装，与磁盘上的状态不符。
   if (active === '' && tool.inactive) {
     const fallback = tool.bundledFallback
-    return fallback === undefined ? view.labels.inactiveLabel : `${view.labels.inactiveLabel} · ${fallback.name}`
+    // 这两个文案由视图顶层提供：`labels` 只放卡片控件上的短词，状态词不在其中。
+    return fallback === undefined ? view.inactiveLabel : `${view.inactiveLabel} · ${fallback.name}`
   }
   if (active !== '') {
     const entry = tool.lines.flatMap(line => line.versions).find(item => item.version === active)
@@ -260,7 +261,7 @@ function renderCard(tool) {
   const tag = tool.bundled
     ? h('span', { class: 'card-tag', text: view.labels.bundledTag })
     : tool.inactive
-      ? h('span', { class: 'card-tag', text: view.labels.inactiveLabel })
+      ? h('span', { class: 'card-tag', text: view.inactiveLabel })
       : tool.installed
         ? h('span', { class: 'card-tag is-installed', text: view.labels.installedTag })
         : null
