@@ -52,6 +52,10 @@ interface DocumentHarness {
   cardText(name: string): string
   /** Click the button with this label inside the named card. */
   click(name: string, label: string): void
+  /** The version selector inside the named card. */
+  select(name: string): HTMLSelectElement
+  /** Every install the document asked the bridge to run. */
+  installCalls(): ReadonlyArray<{ id: string; version: string }>
   /** Let pending promise callbacks and timeouts run. */
   settle(): Promise<void>
 }
@@ -82,6 +86,14 @@ async function composeFixture(): Promise<ToolchainView> {
         id: 'maven', name: 'Maven', category: 'build', description: 'Java 项目构建与依赖管理', provides: ['mvn'],
         versions: [{ version: '3.9.16', url: 'https://e.test/maven.tar.gz', sha256: 'b'.repeat(64), size: 2048 }],
       },
+      {
+        id: 'python', name: 'Python 3.12', category: 'lang', description: 'CPython 独立构建', provides: ['python3'],
+        // Two feature lines, so the card offers a version selector.
+        versions: [
+          { version: '3.14.7', url: 'https://e.test/py314.tar.gz', sha256: 'c'.repeat(64), size: 4096, major: '3.14' },
+          { version: '3.13.9', url: 'https://e.test/py313.tar.gz', sha256: 'd'.repeat(64), size: 4096, major: '3.13' },
+        ],
+      },
     ],
   })
   return await composeToolchainView({
@@ -95,13 +107,15 @@ async function openDocument(): Promise<DocumentHarness> {
   let behavior: InstallBehavior = 'hang'
   const busy = new Set<string>()
   const progressHandlers: Array<(report: ToolchainProgressView) => void> = []
+  const installs: Array<{ id: string; version: string }> = []
   let cancelAction: (() => void) | undefined
 
   const bridge = {
     status: async () => view,
     subscribe: () => undefined,
     onProgress: (handler: (report: ToolchainProgressView) => void) => { progressHandlers.push(handler) },
-    install: async (id: string): Promise<void> => {
+    install: async (id: string, version: string): Promise<void> => {
+      installs.push({ id, version })
       if (busy.has(id)) throw new Error('desktop toolchain: an install is running')
       if (behavior === 'hang') await new Promise<void>(() => undefined)
       if (behavior === 'fail') throw new Error('toolchain: download failed with 404')
@@ -142,6 +156,12 @@ async function openDocument(): Promise<DocumentHarness> {
         .find(candidate => candidate.querySelector('.card-name')?.textContent === name)
       return card?.textContent ?? ''
     },
+    select: (name) => {
+      const card = [...dom.window.document.querySelectorAll('.card')]
+        .find(candidate => candidate.querySelector('.card-name')?.textContent === name)
+      return card?.querySelector('.card-select') as HTMLSelectElement
+    },
+    installCalls: () => installs,
     click: (name, label) => {
       const card = [...dom.window.document.querySelectorAll('.card')]
         .find(candidate => candidate.querySelector('.card-name')?.textContent === name)
@@ -207,6 +227,26 @@ describe('toolchain document', () => {
     // The refusal belongs to Maven; Go must keep its progress and cancel control.
     expect(harness.cardText('Go')).toContain('下载中')
     expect(harness.cardText('Maven')).toContain('install is running')
+  })
+
+  it('keeps the chosen version line across a re-render and installs that one', async () => {
+    const harness = await openDocument()
+    harness.behave('hang')
+    const selector = harness.select('Python 3.12')
+    selector.value = '3.13.9'
+    selector.dispatchEvent(new harness.window.Event('change', { bubbles: true }))
+
+    // Any redraw used to rebuild the select and silently fall back to the first line.
+    const search = harness.window.document.getElementById('search') as HTMLInputElement
+    search.value = 'python'
+    search.dispatchEvent(new harness.window.Event('input', { bubbles: true }))
+    await harness.settle()
+
+    expect(harness.select('Python 3.12').value).toBe('3.13.9')
+    harness.click('Python 3.12', '安装')
+    await harness.settle()
+    // The install must request the line the user picked, not the catalog default.
+    expect(harness.installCalls().at(-1)).toEqual({ id: 'python', version: '3.13.9' })
   })
 
   it('sizes the progress fill from the percentage it reports', async () => {

@@ -23,6 +23,8 @@ let refreshPending = false
 let bundledOpen = false
 /** 版本下拉里代表「随包副本」的取值；用不可能撞上真实版本号的字符串。 */
 const BUNDLED_OPTION = '\u0000bundled'
+/** 用户在卡片上选过、尚未安装的版本，按工具 id 索引；重绘后要回填，否则会装成别的线。 */
+const chosenVersions = new Map()
 /** 主进程在用户取消安装后给出的说明；它不是失败，卡片不该留下错误。 */
 const CANCELLED = 'install cancelled'
 
@@ -143,6 +145,8 @@ function renderActions(tool, meta) {
   let chosen = selectedVersion(tool)
   const bundledValue = BUNDLED_OPTION
   if (tool.installed) {
+    // 安装已完成，之前记住的选择不再有意义；卸载后回到索引默认线。
+    chosenVersions.delete(tool.id)
     const installedVersions = tool.lines.flatMap(line => line.versions.filter(entry => entry.installed))
     // 有随包副本可以切回去时，下拉里多一个选项：选中它表示停用市场版本、改用随包
     // 那份。它不是一个可安装的版本，因此只在这里出现，不进 lines。
@@ -195,15 +199,29 @@ function renderActions(tool, meta) {
 
   // 未安装：多线工具给线选择器，单线工具直接把版本写在 meta 行。
   if (tool.offersLines) {
+    const offered = tool.lines.map(line => line.latest)
+    // 记住的选择在刷新索引后可能已经下架，回落到默认线，避免向主进程要一个不存在的
+    // 版本。选择本身存在页面状态里：重绘会重建整个下拉，不记忆就会静默跳回第一条线。
+    const remembered = chosenVersions.get(tool.id)
+    if (remembered !== undefined && offered.includes(remembered)) chosen = remembered
+    else chosenVersions.delete(tool.id)
     selector = h('select', {
       class: 'card-select',
       'aria-label': view.labels.version,
-      onchange: event => { chosen = event.target.value },
-    }, ...tool.lines.map(line => h('option', { value: line.latest, text: `${view.labels.version} ${line.latest}` })))
+      onchange: event => { chosenVersions.set(tool.id, event.target.value) },
+    }, ...tool.lines.map(line => h('option', {
+      value: line.latest,
+      selected: line.latest === chosen,
+      text: `${view.labels.version} ${line.latest}`,
+    })))
   }
   buttons.push(h('button', {
     class: 'btn btn-primary', type: 'button', text: view.labels.install,
-    onclick: () => { void run(() => window.dshToolchain.install(tool.id, chosen), tool.id) },
+    // 用记下的选择安装；读选项的值而不是闭包里的 `chosen`，避免重绘后两者不同步。
+    onclick: () => {
+      const target = selector === null ? chosen : selector.value
+      void run(() => window.dshToolchain.install(tool.id, target), tool.id)
+    },
   }))
   return h('div', { class: 'card-actions' },
     selector === null ? null : h('div', { class: 'card-select-row' }, selector),
