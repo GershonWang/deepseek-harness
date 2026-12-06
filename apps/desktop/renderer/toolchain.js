@@ -91,12 +91,17 @@ function selectedVersion(tool) {
 function renderProgress(tool) {
   const report = progress.get(tool.id)
   if (report === undefined) return null
+  const fill = h('div', { class: 'progress-fill' })
+  // 页面 CSP 是 `style-src 'self'`，把宽度写成 style 属性会被直接拒绝，填充块退回
+  // CSS 里的默认宽度，于是百分比写着 42%、条却是满的。CSSOM 赋值不受该指令限制。
+  // 不定进度靠样式表里的 `!important` 覆盖这里的内联宽度。
+  fill.style.width = `${report.percent}%`
   return h('div', { class: 'progress' },
     h('div', { class: 'progress-head' },
       h('span', { text: report.phase }, report.transferred === '' ? null : h('span', { text: report.transferred })),
       h('span', { text: `${report.percent}%` })),
     h('div', { class: `progress-track${report.determinate ? '' : ' is-indeterminate'}` },
-      h('div', { class: 'progress-fill', style: `width: ${report.percent}%` })))
+      fill))
 }
 
 /**

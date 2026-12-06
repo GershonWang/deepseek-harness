@@ -208,4 +208,18 @@ describe('toolchain document', () => {
     expect(harness.cardText('Go')).toContain('下载中')
     expect(harness.cardText('Maven')).toContain('install is running')
   })
+
+  it('sizes the progress fill from the percentage it reports', async () => {
+    const harness = await openDocument()
+    harness.behave('hang')
+    harness.click('Maven', '安装')
+    harness.progress(report('maven', 42))
+    await harness.settle()
+
+    const fill = harness.window.document.querySelector('.progress-fill')
+    // The bar must move with the number: a fixed full-width fill reports 42% while
+    // looking finished.
+    expect(fill?.getAttribute('style')).toContain('width: 42%')
+    expect(harness.cardText('Maven')).toContain('42%')
+  })
 })

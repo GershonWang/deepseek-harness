@@ -93,4 +93,13 @@ describe('toolchain document view contract', () => {
     expect(view.deactivateLabel).toBe('切回随包版本')
     expect('inactiveLabel' in view.labels).toBe(false)
   })
+
+  it('never writes an inline style attribute, which the document CSP rejects', () => {
+    const source = readFileSync(renderer, 'utf8')
+    // `style-src 'self'` refuses both forms; the rejected declaration silently falls back
+    // to the stylesheet value, which left every progress bar full. Widths go through
+    // `element.style`, which the directive does not govern.
+    expect(source).not.toMatch(/\bstyle:\s*`/u)
+    expect(source).not.toMatch(/setAttribute\(\s*['"]style['"]/u)
+  })
 })
