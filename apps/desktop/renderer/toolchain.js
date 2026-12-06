@@ -31,6 +31,12 @@ const CANCELLED = 'install cancelled'
 const BUSY = 'an install is running'
 /** 界面自己产生的提示（例如刷新失败）；下一次视图更新时清空。 */
 let localNotice = ''
+/** 等待二次确认的卸载，工具 id；空串表示没有。 */
+let pendingUninstall = ''
+/** 把「确认卸载」自动还原的定时器。 */
+let pendingUninstallTimer = 0
+/** 「确认卸载」停留的时长：够看清一次，又不至于让卡片一直悬在一个待执行的动作上。 */
+const UNINSTALL_CONFIRM_MS = 3000
 
 const el = id => document.getElementById(id)
 
@@ -200,10 +206,19 @@ function renderActions(tool, meta) {
         onclick: () => { void run(() => window.dshToolchain.install(tool.id, tool.updateVersion), tool.id) },
       }))
     }
+    // 卸载要把整个工具重新下载一遍，误点代价高：第一次点击只把文案换成「确认卸载」，
+    // 第二次才真的执行；几秒没人再点就自己还原，不会让卡片长期停在待执行状态。
+    const awaiting = pendingUninstall === tool.id
     buttons.push(h('button', {
-      class: 'btn btn-quiet', type: 'button', text: view.labels.uninstall,
+      class: 'btn btn-quiet', type: 'button',
+      text: awaiting ? view.confirmUninstallLabel : view.labels.uninstall,
       onclick: () => {
         const target = tool.active === '' ? installedVersions[0]?.version : tool.active
+        if (!awaiting) {
+          armUninstall(tool.id)
+          return
+        }
+        disarmUninstall()
         if (target !== undefined) void run(() => window.dshToolchain.uninstall(tool.id, target), tool.id)
       },
     }))
@@ -241,6 +256,26 @@ function renderActions(tool, meta) {
   return h('div', { class: 'card-actions' },
     selector === null ? null : h('div', { class: 'card-select-row' }, selector),
     footer(lockWhileInstalling(h('div', { class: 'card-buttons' }, ...buttons))))
+}
+
+/**
+ * 让下一次点击落在卸载的确认上。
+ * @param id - 等待确认的工具 id；换卡片会把待确认状态转移过去。
+ */
+function armUninstall(id) {
+  pendingUninstall = id
+  window.clearTimeout(pendingUninstallTimer)
+  pendingUninstallTimer = window.setTimeout(() => {
+    pendingUninstall = ''
+    render()
+  }, UNINSTALL_CONFIRM_MS)
+  render()
+}
+
+/** 清掉待确认状态与它的定时器。 */
+function disarmUninstall() {
+  window.clearTimeout(pendingUninstallTimer)
+  pendingUninstall = ''
 }
 
 /**
@@ -408,6 +443,8 @@ function render() {
  * @param id - 动作归属的卡片 id；刷新索引这类全局动作没有归属。
  */
 async function run(action, id) {
+  // 任何别的操作都让待确认的卸载失效，避免过一会儿用户以为点的是刚看的那张卡片。
+  if (id !== undefined) disarmUninstall()
   errors.delete(id)
   render()
   let ok = true
@@ -458,6 +495,7 @@ async function reload() {
 }
 
 el('search').addEventListener('input', event => {
+  disarmUninstall()
   query = event.target.value
   render()
 })
@@ -473,6 +511,7 @@ el('refresh').addEventListener('click', () => {
 })
 
 window.dshToolchain.subscribe(next => {
+  disarmUninstall()
   view = next
   // 主进程发来新状态说明有进展，界面自己那条提示已经过期。
   localNotice = ''

@@ -184,6 +184,8 @@ export interface ToolchainView {
   readonly installBusyLabel: string
   /** Shown in place of the grid when the catalog could not be fetched at all. */
   readonly loadFailedLabel: string
+  /** Label the uninstall control switches to while it waits for a second click. */
+  readonly confirmUninstallLabel: string
   /** Field labels used by the cards. */
   readonly labels: {
     readonly install: string

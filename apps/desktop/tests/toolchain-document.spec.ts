@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { JSDOM } from 'jsdom'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -36,7 +36,7 @@ const messages: ToolchainMessages = {
   sourceCache: '使用缓存的索引', sourceBuiltin: '使用内置索引（离线）', noticeOffline: '无法刷新索引。',
   refreshFailed: '无法刷新索引，请检查网络后重试。', installFailed: '安装失败，请检查网络后重试。',
   installBusy: '另一个工具正在安装，请等待它完成。',
-  loadFailed: '无法加载工具链目录，请关闭窗口后重新打开。',
+  loadFailed: '无法加载工具链目录，请关闭窗口后重新打开。', confirmUninstall: '确认卸载',
 }
 
 /** How the scripted installer settles. */
@@ -78,8 +78,8 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-/** Compose a view over a two-tool catalog, one installed and one not. */
-async function composeFixture(): Promise<ToolchainView> {
+/** Compose a view over a small catalog, optionally with versions already on disk. */
+async function composeFixture(installed: ReadonlyArray<{ id: string; version: string }> = []): Promise<ToolchainView> {
   const index = parseToolIndex({
     version: 1,
     tools: [
@@ -101,19 +101,26 @@ async function composeFixture(): Promise<ToolchainView> {
       },
     ],
   })
+  const layout = toolsLayout(temporaryRoot())
+  for (const entry of installed) {
+    mkdirSync(layout.versionDir(entry.id, entry.version), { recursive: true })
+    mkdirSync(join(layout.root, 'current'), { recursive: true })
+    symlinkSync(layout.versionDir(entry.id, entry.version), layout.currentLink(entry.id))
+  }
   return await composeToolchainView({
-    index, layout: toolsLayout(temporaryRoot()), messages, locale: 'zh', source: 'remote', offline: false,
+    index, layout, messages, locale: 'zh', source: 'remote', offline: false,
   })
 }
 
 /** Load the real document against a scripted bridge. */
-async function openDocument(): Promise<DocumentHarness> {
-  const view = await composeFixture()
+async function openDocument(installed: ReadonlyArray<{ id: string; version: string }> = []): Promise<DocumentHarness> {
+  const view = await composeFixture(installed)
   let behavior: InstallBehavior = 'hang'
   let refreshFails = false
   const busy = new Set<string>()
   const progressHandlers: Array<(report: ToolchainProgressView) => void> = []
   const installs: Array<{ id: string; version: string }> = []
+  const uninstalls: Array<{ id: string; version: string }> = []
   let cancelAction: (() => void) | undefined
 
   const bridge = {
@@ -131,7 +138,7 @@ async function openDocument(): Promise<DocumentHarness> {
       }
     },
     cancel: async () => { cancelAction?.() },
-    uninstall: async () => undefined,
+    uninstall: async (id: string, version: string) => { uninstalls.push({ id, version }) },
     activate: async () => undefined,
     deactivate: async () => undefined,
     refresh: async () => {
@@ -171,6 +178,7 @@ async function openDocument(): Promise<DocumentHarness> {
       return card?.querySelector('.card-select') as HTMLSelectElement
     },
     installCalls: () => installs,
+    uninstallCalls: () => uninstalls,
     click: (name, label) => {
       const card = [...dom.window.document.querySelectorAll('.card')]
         .find(candidate => candidate.querySelector('.card-name')?.textContent === name)
@@ -354,6 +362,19 @@ describe('toolchain document', () => {
     const bar = document.querySelector('.progress-track')
     expect(bar?.getAttribute('role')).toBe('progressbar')
     expect(bar?.getAttribute('aria-valuenow')).toBe('42')
+  })
+
+  it('asks for a second click before uninstalling', async () => {
+    const harness = await openDocument([{ id: 'go', version: '1.27.1' }])
+    harness.click('Go', '卸载')
+    await harness.settle()
+    // 第一次点击只表达意图：卸载要把整个工具重新下载一遍。
+    expect(harness.uninstallCalls()).toHaveLength(0)
+    expect(harness.cardText('Go')).toContain('确认卸载')
+
+    harness.click('Go', '确认卸载')
+    await harness.settle()
+    expect(harness.uninstallCalls()).toEqual([{ id: 'go', version: '1.27.1' }])
   })
 
   it('sizes the progress fill from the percentage it reports', async () => {

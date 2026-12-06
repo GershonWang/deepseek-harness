@@ -99,6 +99,8 @@ export interface ToolchainMessages {
   readonly installBusy: string
   /** Shown in place of the grid when the catalog could not be fetched at all. */
   readonly loadFailed: string
+  /** Label the uninstall control switches to while it waits for a second click. */
+  readonly confirmUninstall: string
 }
 
 /** Inputs for one view composition. */
@@ -294,6 +296,7 @@ export async function composeToolchainView(input: ComposeInput): Promise<Toolcha
     installFailedLabel: input.messages.installFailed,
     installBusyLabel: input.messages.installBusy,
     loadFailedLabel: input.messages.loadFailed,
+    confirmUninstallLabel: input.messages.confirmUninstall,
     labels: {
       install: input.messages.install,
       installing: input.messages.installing,

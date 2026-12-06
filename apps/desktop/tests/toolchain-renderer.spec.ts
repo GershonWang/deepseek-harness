@@ -42,7 +42,7 @@ const messages: ToolchainMessages = {
   sourceCache: '使用缓存的索引', sourceBuiltin: '使用内置索引（离线）', noticeOffline: '无法刷新索引。',
   refreshFailed: '无法刷新索引，请检查网络后重试。', installFailed: '安装失败，请检查网络后重试。',
   installBusy: '另一个工具正在安装，请等待它完成。',
-  loadFailed: '无法加载工具链目录，请关闭窗口后重新打开。',
+  loadFailed: '无法加载工具链目录，请关闭窗口后重新打开。', confirmUninstall: '确认卸载',
 }
 
 /** Paths the document reads from the view, as `a.b` strings. */

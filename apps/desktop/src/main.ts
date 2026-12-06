@@ -1576,6 +1576,7 @@ async function main(): Promise<void> {
       installFailed: messages.toolchainInstallFailed,
       installBusy: messages.toolchainInstallBusy,
       loadFailed: messages.toolchainLoadFailed,
+      confirmUninstall: messages.toolchainConfirmUninstall,
     }
   }
   /** Compose the window's view from the index in effect and the tools root on disk. */
