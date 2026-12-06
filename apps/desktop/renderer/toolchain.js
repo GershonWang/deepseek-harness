@@ -202,7 +202,7 @@ function renderActions(tool, meta) {
     }))
     return h('div', { class: 'card-actions' },
       selector === null ? null : h('div', { class: 'card-select-row' }, selector),
-      footer(h('div', { class: 'card-buttons' }, ...buttons)))
+      footer(lockWhileInstalling(h('div', { class: 'card-buttons' }, ...buttons))))
   }
 
   // 未安装：多线工具给线选择器，单线工具直接把版本写在 meta 行。
@@ -233,7 +233,25 @@ function renderActions(tool, meta) {
   }))
   return h('div', { class: 'card-actions' },
     selector === null ? null : h('div', { class: 'card-select-row' }, selector),
-    footer(h('div', { class: 'card-buttons' }, ...buttons)))
+    footer(lockWhileInstalling(h('div', { class: 'card-buttons' }, ...buttons))))
+}
+
+/**
+ * 安装进行中把本卡片的操作按钮置灰。
+ *
+ * 主进程同一时刻只允许一个安装，点别的卡片只会换来一条「正在安装」的拒绝。与其让
+ * 用户先点再读错误，不如直接表明这些按钮此刻不可用；正在安装的那张卡片走进度分支，
+ * 不经过这里，它的取消按钮保持可点。
+ *
+ * @param row - 卡片的按钮行。
+ * @returns 同一行，必要时已置灰。
+ */
+function lockWhileInstalling(row) {
+  if (installing === '') return row
+  for (const child of row.children) {
+    if (child instanceof HTMLButtonElement) child.disabled = true
+  }
+  return row
 }
 
 /**

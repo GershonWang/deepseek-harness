@@ -225,20 +225,20 @@ describe('toolchain document', () => {
     expect(text).not.toContain('失败')
   })
 
-  it('keeps a running install when another card is refused as busy', async () => {
+  it('never asks the bridge for a second install while one runs', async () => {
     const harness = await openDocument()
     harness.behave('hang')
-    harness.busyFor('maven')
     harness.click('Go', '安装')
     harness.progress(report('go', 30))
     await harness.settle()
+    // The button belongs to a card the running install locked, so the click is inert.
     harness.click('Maven', '安装')
     await harness.settle()
     await harness.settle()
 
-    // The refusal belongs to Maven; Go must keep its progress and cancel control.
+    expect(harness.installCalls().map(call => call.id)).toEqual(['go'])
     expect(harness.cardText('Go')).toContain('下载中')
-    expect(harness.cardText('Maven')).toContain('另一个工具正在安装，请等待它完成。')
+    expect(harness.cardText('Maven')).not.toContain('正在安装，请等待')
   })
 
   it('keeps the chosen version line across a re-render and installs that one', async () => {
@@ -293,6 +293,38 @@ describe('toolchain document', () => {
     expect(notice.textContent).toContain('无法刷新索引')
     // The control is usable again so the user can retry.
     expect(refresh.disabled).toBe(false)
+  })
+
+  it('locks the other cards while an install is running', async () => {
+    const harness = await openDocument()
+    harness.behave('hang')
+    harness.click('Maven', '安装')
+    harness.progress(report('maven', 30))
+    await harness.settle()
+
+    const buttonsOf = (name: string) => {
+      const card = [...harness.window.document.querySelectorAll('.card')]
+        .find(candidate => candidate.querySelector('.card-name')?.textContent === name)
+      return [...(card?.querySelectorAll('button') ?? [])]
+    }
+    // Another card cannot start an install the main process would only refuse.
+    expect(buttonsOf('Go').every(button => button.disabled)).toBe(true)
+    // The running card keeps its cancel control usable.
+    const cancel = buttonsOf('Maven').find(button => button.textContent === '取消')
+    expect(cancel?.disabled).toBe(false)
+  })
+
+  it('releases the other cards once the install settles', async () => {
+    const harness = await openDocument()
+    harness.behave('fail')
+    harness.click('Maven', '安装')
+    harness.progress(report('maven', 30))
+    await harness.settle()
+    await harness.settle()
+    const card = [...harness.window.document.querySelectorAll('.card')]
+      .find(candidate => candidate.querySelector('.card-name')?.textContent === 'Go')
+    const buttons = [...(card?.querySelectorAll('button') ?? [])]
+    expect(buttons.some(button => button.disabled)).toBe(false)
   })
 
   it('sizes the progress fill from the percentage it reports', async () => {
