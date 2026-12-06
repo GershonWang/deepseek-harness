@@ -506,4 +506,13 @@ document.addEventListener('keydown', (event) => {
   render()
 })
 
-void reload()
+void reload().catch(error => {
+  // 主进程正常情况下会兜底返回一个带提示的空视图；能到这里说明连那一步也失败了。
+  // 此时没有语言包可用，只把空态区域露出来，别让窗口停在空白页上。
+  if (view !== undefined) {
+    el('grid').hidden = true
+    el('empty').hidden = false
+    el('empty').textContent = view.loadFailedLabel
+    el('empty').title = errorMessage(error)
+  }
+})

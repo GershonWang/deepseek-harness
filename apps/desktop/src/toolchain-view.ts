@@ -97,6 +97,8 @@ export interface ToolchainMessages {
   readonly installFailed: string
   /** Shown when a second install is refused because one is already running. */
   readonly installBusy: string
+  /** Shown in place of the grid when the catalog could not be fetched at all. */
+  readonly loadFailed: string
 }
 
 /** Inputs for one view composition. */
@@ -113,6 +115,13 @@ export interface ComposeInput {
   readonly source: 'remote' | 'cache' | 'builtin'
   /** Whether the last fetch failed, which the window reports as a notice. */
   readonly offline: boolean
+  /**
+   * Whether the catalog could not be read at all.
+   *
+   * The window still gets a view in that case: with no view at all the document has
+   * nothing to render and shows an empty window with no way to retry.
+   */
+  readonly loadFailed?: boolean
 }
 
 /**
@@ -278,10 +287,13 @@ export async function composeToolchainView(input: ComposeInput): Promise<Toolcha
     emptyLabel: input.messages.empty,
     summaryLabel: input.messages.summary.replace('{installed}', String(installedCount)).replace('{total}', String(tools.length)),
     sourceLabel,
-    notice: input.offline ? input.messages.noticeOffline : '',
+    notice: input.loadFailed === true
+      ? input.messages.loadFailed
+      : input.offline ? input.messages.noticeOffline : '',
     refreshFailedLabel: input.messages.refreshFailed,
     installFailedLabel: input.messages.installFailed,
     installBusyLabel: input.messages.installBusy,
+    loadFailedLabel: input.messages.loadFailed,
     labels: {
       install: input.messages.install,
       installing: input.messages.installing,

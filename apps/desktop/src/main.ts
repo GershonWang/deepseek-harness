@@ -1575,19 +1575,29 @@ async function main(): Promise<void> {
       refreshFailed: messages.toolchainRefreshFailed,
       installFailed: messages.toolchainInstallFailed,
       installBusy: messages.toolchainInstallBusy,
+      loadFailed: messages.toolchainLoadFailed,
     }
   }
   /** Compose the window's view from the index in effect and the tools root on disk. */
   const toolchainView = async (): Promise<ToolchainView> => {
-    const load = toolchainIndex ?? await loadToolchainIndex(false)
-    return await composeToolchainView({
-      index: load.index,
-      layout: toolchainLayout,
-      messages: toolchainMessages(),
-      locale: currentDesktopLocale().id,
-      source: load.source,
-      offline: load.error !== undefined,
-    })
+    const compose = (index: Parameters<typeof composeToolchainView>[0]['index'], extra: { source: 'remote' | 'cache' | 'builtin'; offline: boolean; loadFailed?: boolean }): Promise<ToolchainView> =>
+      composeToolchainView({
+        index,
+        layout: toolchainLayout,
+        messages: toolchainMessages(),
+        locale: currentDesktopLocale().id,
+        source: extra.source,
+        offline: extra.offline,
+        ...(extra.loadFailed === true ? { loadFailed: true } : {}),
+      })
+    try {
+      const load = toolchainIndex ?? await loadToolchainIndex(false)
+      return await compose(load.index, { source: load.source, offline: load.error !== undefined })
+    } catch {
+      // 目录读不出来时也要给窗口一个可读的视图：返回 undefined 会让文档停在空白页，
+      // 用户既看不到原因也没有可点的重试入口。
+      return await compose({ version: 1, tools: [] }, { source: 'builtin', offline: true, loadFailed: true })
+    }
   }
   // Every archive the index lists is a Linux x86_64 build, so the market is a Linux
   // entry like the terminal: on Windows it would offer tools that cannot run there.

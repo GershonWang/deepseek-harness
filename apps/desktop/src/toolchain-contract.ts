@@ -182,6 +182,8 @@ export interface ToolchainView {
   readonly installFailedLabel: string
   /** Shown when a second install is refused because one is already running. */
   readonly installBusyLabel: string
+  /** Shown in place of the grid when the catalog could not be fetched at all. */
+  readonly loadFailedLabel: string
   /** Field labels used by the cards. */
   readonly labels: {
     readonly install: string

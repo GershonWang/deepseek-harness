@@ -27,6 +27,7 @@ const messages: ToolchainMessages = {
   sourceCache: '使用缓存的索引', sourceBuiltin: '使用内置索引（离线）', noticeOffline: '无法刷新索引。',
   refreshFailed: '无法刷新索引，请检查网络后重试。', installFailed: '安装失败，请检查网络后重试。',
   installBusy: '另一个工具正在安装，请等待它完成。',
+  loadFailed: '无法加载工具链目录，请关闭窗口后重新打开。',
 }
 
 /** Build one catalog tool with the given versions. */
@@ -43,7 +44,7 @@ function tool(id: string, versions: Array<{ version: string; major?: string; siz
   }
 }
 /** Compose a view over the given tools and an empty tools root. */
-async function compose(tools: Tool[], options: { labels?: Record<string, string>; source?: 'remote' | 'cache' | 'builtin'; offline?: boolean } = {}) {
+async function compose(tools: Tool[], options: { labels?: Record<string, string>; source?: 'remote' | 'cache' | 'builtin'; offline?: boolean; loadFailed?: boolean } = {}) {
   const root = temporaryRoot()
   const index = parseToolIndex({ version: 1, tools, ...(options.labels === undefined ? {} : { category_labels: options.labels }) })
   return await composeToolchainView({
@@ -53,6 +54,7 @@ async function compose(tools: Tool[], options: { labels?: Record<string, string>
     locale: 'zh',
     source: options.source ?? 'remote',
     offline: options.offline ?? false,
+    ...(options.loadFailed === true ? { loadFailed: true } : {}),
   })
 }
 
@@ -155,6 +157,12 @@ describe('toolchain view', () => {
     const view = await compose([tool('a', [{ version: '1' }]), tool('b', [{ version: '1' }])])
     // 随包工具不参与市场计数：它们不在网格里，也不占用「已安装 N / M」这两个数。
     expect(view.summaryLabel).toBe('已安装 0 / 2')
+  })
+
+  it('tells the user the catalog could not be read at all', async () => {
+    // 空列表与「读不出来」是两件事：前者是市场真的没有工具，后者要给出原因与重试方向。
+    const view = await compose([], { loadFailed: true })
+    expect(view.notice).toBe('无法加载工具链目录，请关闭窗口后重新打开。')
   })
 
   it('reports the index source and surfaces an offline notice', async () => {
