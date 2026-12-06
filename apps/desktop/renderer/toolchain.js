@@ -53,7 +53,11 @@ function visibleTools() {
   return view.tools.filter(tool => {
     if (category !== '' && tool.categoryId !== category) return false
     if (terms === '') return true
-    return tool.name.toLowerCase().includes(terms) || tool.description.toLowerCase().includes(terms)
+    // 命令也算：装 Maven 的意义就是拿到 mvn，搜命令名必须能命中，否则用户只能先记住
+    // 工具叫什么。
+    return tool.name.toLowerCase().includes(terms)
+      || tool.description.toLowerCase().includes(terms)
+      || tool.commands.some(command => command.toLowerCase().includes(terms))
   })
 }
 

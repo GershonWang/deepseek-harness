@@ -249,6 +249,25 @@ describe('toolchain document', () => {
     expect(harness.installCalls().at(-1)).toEqual({ id: 'python', version: '3.13.9' })
   })
 
+  it('finds a tool by the command it would install', async () => {
+    const harness = await openDocument()
+    const search = harness.window.document.getElementById('search') as HTMLInputElement
+    const cardNames = () => [...harness.window.document.querySelectorAll('.card-name')]
+      .map(node => node.textContent)
+
+    search.value = 'mvn'
+    search.dispatchEvent(new harness.window.Event('input', { bubbles: true }))
+    await harness.settle()
+    // The card names the command; searching for it must find the tool that provides it.
+    expect(cardNames()).toEqual(['Maven'])
+    expect(harness.window.document.getElementById('empty').hidden).toBe(true)
+
+    search.value = 'python3'
+    search.dispatchEvent(new harness.window.Event('input', { bubbles: true }))
+    await harness.settle()
+    expect(cardNames()).toEqual(['Python 3.12'])
+  })
+
   it('sizes the progress fill from the percentage it reports', async () => {
     const harness = await openDocument()
     harness.behave('hang')
