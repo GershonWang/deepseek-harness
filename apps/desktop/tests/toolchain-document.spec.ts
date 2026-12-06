@@ -206,6 +206,8 @@ describe('toolchain document', () => {
     expect(text).not.toContain('toolchain:')
     const error = harness.window.document.querySelector('.card-error')
     expect(error?.getAttribute('title')).toContain('404')
+    // The failure is announced, not only painted.
+    expect(error?.getAttribute('role')).toBe('alert')
   })
 
   it('treats a cancellation as the user ending the install, not as a failure', async () => {
@@ -325,6 +327,32 @@ describe('toolchain document', () => {
       .find(candidate => candidate.querySelector('.card-name')?.textContent === 'Go')
     const buttons = [...(card?.querySelectorAll('button') ?? [])]
     expect(buttons.some(button => button.disabled)).toBe(false)
+  })
+
+  it('exposes the structure assistive technology needs', async () => {
+    const harness = await openDocument()
+    const document = harness.window.document
+
+    // One landmark per document; the empty state is a plain container.
+    expect(document.querySelectorAll('main')).toHaveLength(1)
+    // The search field keeps an explicit name: placeholders are not names everywhere.
+    expect(document.getElementById('search')?.getAttribute('aria-label')).toBe('搜索工具…')
+    // Category filters state whether they are in effect instead of posing as tabs
+    // without a tabpanel.
+    const filters = [...document.querySelectorAll('.tab')]
+    expect(filters.length).toBeGreaterThan(1)
+    expect(filters.every(filter => filter.hasAttribute('aria-pressed'))).toBe(true)
+    expect(filters.some(filter => filter.getAttribute('aria-pressed') === 'true')).toBe(true)
+    // Card titles are headings, so a screen reader can jump between tools.
+    expect(document.querySelectorAll('h3.card-name').length).toBeGreaterThan(0)
+
+    harness.behave('hang')
+    harness.click('Maven', '安装')
+    harness.progress(report('maven', 42))
+    await harness.settle()
+    const bar = document.querySelector('.progress-track')
+    expect(bar?.getAttribute('role')).toBe('progressbar')
+    expect(bar?.getAttribute('aria-valuenow')).toBe('42')
   })
 
   it('sizes the progress fill from the percentage it reports', async () => {

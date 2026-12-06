@@ -15,9 +15,9 @@ let query = ''
 let installing = ''
 /** 进度报告，按工具 id 索引。 */
 const progress = new Map()
-/** 每张卡片的错误提示，按工具 id 索引；状态刷新时清空。 */
+/** 每张卡片的错误提示，按工具 id 索引；重新拉取视图或再次操作该卡片时清除。 */
 const errors = new Map()
-/** 主进程最后一次广播的视图版本，用于丢弃乱序到达的旧视图。 */
+/** 刷新索引是否正在进行，用于禁用按钮并显示「正在刷新…」。 */
 let refreshPending = false
 /** 内置清单面板是否展开；纯界面状态，主进程不需要知道。 */
 let bundledOpen = false
@@ -73,15 +73,15 @@ function renderCategories() {
     h('button', {
       class: 'tab',
       type: 'button',
-      role: 'tab',
-      'aria-selected': category === '' ? 'true' : 'false',
+      // 这些按钮是过滤条件而不是页签：没有对应的 tabpanel，用 aria-pressed 表达
+      // 「当前是否生效」，读屏才不会被一个没有面板的 tab 结构误导。
+      'aria-pressed': category === '' ? 'true' : 'false',
       onclick: () => { category = ''; render() },
     }, view.allCategoriesLabel, h('span', { class: 'tab-count', text: String(view.tools.length) })),
     ...view.categories.map(entry => h('button', {
       class: 'tab',
       type: 'button',
-      role: 'tab',
-      'aria-selected': category === entry.id ? 'true' : 'false',
+      'aria-pressed': category === entry.id ? 'true' : 'false',
       onclick: () => { category = entry.id; render() },
     }, entry.label, h('span', { class: 'tab-count', text: String(entry.count) }))),
   )
@@ -110,8 +110,15 @@ function renderProgress(tool) {
     h('div', { class: 'progress-head' },
       h('span', { text: report.phase }, report.transferred === '' ? null : h('span', { text: report.transferred })),
       h('span', { text: `${report.percent}%` })),
-    h('div', { class: `progress-track${report.determinate ? '' : ' is-indeterminate'}` },
-      fill))
+    h('div', {
+      class: `progress-track${report.determinate ? '' : ' is-indeterminate'}`,
+      role: 'progressbar',
+      'aria-label': report.phase,
+      'aria-valuemin': '0',
+      'aria-valuemax': '100',
+      // 总量未知时不报一个假的固定值，交给读屏读「不确定」。
+      ...(report.determinate ? { 'aria-valuenow': String(report.percent) } : {}),
+    }, fill))
 }
 
 /**
@@ -321,12 +328,13 @@ function renderCard(tool) {
   const error = errors.get(tool.id)
   return h('article', { class: 'card' },
     h('div', { class: 'card-head' },
-      h('span', { class: 'card-name', text: tool.name, title: tool.name }), tag),
+      h('h3', { class: 'card-name', text: tool.name, title: tool.name }), tag),
     h('p', { class: 'card-desc', text: tool.description }),
     commands === '' ? null : h('div', { class: 'card-commands', text: commands, title: commands }),
     // 提示是一句本地化说明，原始的技术原因留在 title 里，供排查时查看。
     error === undefined ? null : h('div', {
-      class: 'card-error', text: error.text, title: error.detail === '' ? undefined : error.detail,
+      class: 'card-error', role: 'alert', text: error.text,
+      title: error.detail === '' ? undefined : error.detail,
     }),
     renderActions(tool, meta),
   )
@@ -355,6 +363,8 @@ function render() {
   document.documentElement.lang = view.locale
   document.title = view.title
   el('search').placeholder = view.searchPlaceholder
+  // 占位符在多半读屏里不作为名称；给它一个显式标签。
+  el('search').setAttribute('aria-label', view.searchPlaceholder)
   el('refresh').textContent = refreshPending ? view.refreshingLabel : view.refreshLabel
   el('refresh').disabled = refreshPending
   // 视图带来的提示优先；没有时用界面自己的（刷新失败这类主进程不会发视图的错误）。

@@ -22,8 +22,10 @@
 <p id="notice" hidden></p>
 <main id="grid"></main>
 <!-- 空状态与网格互斥：列表为空时显示引导，而不是一片空白。 -->
-<main id="empty" hidden></main>
-<footer id="summary" role="status"></footer>
+<!-- 空态与网格互斥，但一个文档只该有一个 main：这里用普通容器承载。 -->
+<div id="empty" hidden></div>
+<!-- 汇总行不设 role="status"：每次重绘都会整块替换，安装进度刷新时读屏会连读不停。 -->
+<footer id="summary"></footer>
 <!-- 内置清单：随包工具不参与市场，因此不占卡片网格，从这里按需展开。 -->
 <div id="bundled-panel" role="dialog" aria-modal="false" hidden>
   <div class="bundled-head">

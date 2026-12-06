@@ -114,7 +114,7 @@ body {
 
 .tab:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
 
-.tab[aria-selected="true"] {
+.tab[aria-pressed="true"] {
   background: var(--dsw-alias-bg-layer-3);
   color: var(--dsw-alias-label-primary);
   border-color: var(--dsw-alias-border-l2);
@@ -180,6 +180,8 @@ body {
 /* 名称是卡片的主标识，字号要压过下面的描述（12px）与命令行（11px）一档；行高同步
    留出 22px，否则放大后的字形会贴到右侧状态标签上。 */
 .card-name {
+  /* 名称现在是 h3：浏览器会给标题加默认外边距，卡片间距由 flex gap 统一控制。 */
+  margin: 0;
   font-size: 15px;
   font-weight: 600;
   line-height: 22px;
