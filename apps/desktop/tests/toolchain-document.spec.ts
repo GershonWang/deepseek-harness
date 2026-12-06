@@ -61,6 +61,8 @@ interface DocumentHarness {
   select(name: string): HTMLSelectElement
   /** Every install the document asked the bridge to run. */
   installCalls(): ReadonlyArray<{ id: string; version: string }>
+  /** 文档请求桥接执行过的每一次卸载。 */
+  uninstallCalls(): ReadonlyArray<{ id: string; version: string }>
   /** Let pending promise callbacks and timeouts run. */
   settle(): Promise<void>
 }
@@ -283,7 +285,8 @@ describe('toolchain document', () => {
     await harness.settle()
     // The card names the command; searching for it must find the tool that provides it.
     expect(cardNames()).toEqual(['Maven'])
-    expect(harness.window.document.getElementById('empty').hidden).toBe(true)
+    // 文档每次加载都会渲染这个容器，取不到说明文档根本没有画出来。
+    expect(harness.window.document.getElementById('empty')!.hidden).toBe(true)
 
     search.value = 'python3'
     search.dispatchEvent(new harness.window.Event('input', { bubbles: true }))
@@ -299,7 +302,7 @@ describe('toolchain document', () => {
     await harness.settle()
     await harness.settle()
 
-    const notice = harness.window.document.getElementById('notice')
+    const notice = harness.window.document.getElementById('notice') as HTMLElement
     expect(notice.hidden).toBe(false)
     expect(notice.textContent).toContain('无法刷新索引')
     // The control is usable again so the user can retry.
