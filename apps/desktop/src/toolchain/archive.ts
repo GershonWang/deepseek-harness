@@ -57,12 +57,14 @@ function usesTar(format: ArchiveFormat): boolean {
  * @param archivePath - absolute path of the downloaded archive.
  * @param format - archive format.
  * @param destination - existing directory to extract into.
+ * @param signal - cancels the extraction; the child process is killed when it fires.
  * @throws when the tool is missing or reports a malformed archive.
  */
 export async function extractArchive(
   archivePath: string,
   format: ArchiveFormat,
   destination: string,
+  signal?: AbortSignal,
 ): Promise<void> {
   await mkdir(destination, { recursive: true })
   // `tar` writes into an existing directory; `unzip` refuses `-d` when it does not exist
@@ -72,7 +74,9 @@ export async function extractArchive(
     ? ['-xf', archivePath, '-C', destination, '--no-same-owner']
     : ['-q', '-o', archivePath, '-d', destination]
   try {
-    await run(command, args, { timeout: EXTRACT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 })
+    // Extraction is the longest silent stage; without the signal an install stays
+    // uncancellable exactly while the user is most likely to press cancel.
+    await run(command, args, { timeout: EXTRACT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, signal })
   } catch (error) {
     // The tool's own stderr names the real problem (truncated archive, wrong format,
     // missing binary); rethrowing it verbatim beats inventing a classification.

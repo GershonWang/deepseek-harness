@@ -68,4 +68,19 @@ describe('extraction', () => {
     // Rethrowing the tool's own text beats inventing a classification.
     await expect(extractArchive(archive, 'tar.gz', join(root, 'out'))).rejects.toThrow(/extraction failed/u)
   })
+
+  it('stops when the caller cancels', async () => {
+    const root = temporaryRoot()
+    const source = join(root, 'src')
+    mkdirSync(join(source, 'bin'), { recursive: true })
+    writeFileSync(join(source, 'bin', 'tool'), '#!/bin/sh\n', { mode: 0o755 })
+    const archive = join(root, 'a.tar.gz')
+    execFileSync('tar', ['-czf', archive, '-C', source, '.'])
+    const destination = join(root, 'out')
+    const controller = new AbortController()
+    controller.abort()
+    // Extraction is the longest stage before the commit; a cancel must reach the child
+    // process instead of letting the archive finish unpacking.
+    await expect(extractArchive(archive, 'tar.gz', destination, controller.signal)).rejects.toThrow()
+  })
 })

@@ -314,7 +314,13 @@ export async function installVersion(
   await mkdir(layout.root, { recursive: true, mode: 0o755 })
   const staging = await mkdtemp(join(layout.root, '.install-'))
   try {
-    await extractArchive(archive, archiveFormat(version.url), staging)
+    try {
+      await extractArchive(archive, archiveFormat(version.url), staging, options.signal)
+    } catch (error) {
+      // A killed extraction surfaces as an abort, not as a malformed archive.
+      if (cancelled(options.signal)) throw new InstallCancelledError()
+      throw error
+    }
     const entries = await readdir(staging)
     if (entries.length === 0) throw new Error(`toolchain: ${toolId} archive is empty`)
     const target = layout.versionDir(toolId, version.version)
