@@ -40,6 +40,8 @@ const messages: ToolchainMessages = {
   deactivate: '切回随包版本', bundledActive: '随包', inactive: '已停用', phaseDownloading: '下载中',
   phaseVerifying: '校验中', phaseExtracting: '解压中', sourceRemote: '索引已更新',
   sourceCache: '使用缓存的索引', sourceBuiltin: '使用内置索引（离线）', noticeOffline: '无法刷新索引。',
+  refreshFailed: '无法刷新索引，请检查网络后重试。', installFailed: '安装失败，请检查网络后重试。',
+  installBusy: '另一个工具正在安装，请等待它完成。',
 }
 
 /** Paths the document reads from the view, as `a.b` strings. */

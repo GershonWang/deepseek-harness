@@ -27,6 +27,10 @@ const BUNDLED_OPTION = '\u0000bundled'
 const chosenVersions = new Map()
 /** 主进程在用户取消安装后给出的说明；它不是失败，卡片不该留下错误。 */
 const CANCELLED = 'install cancelled'
+/** 主进程拒绝第二个并发安装时的说明；换成一句用户看得懂的话。 */
+const BUSY = 'an install is running'
+/** 界面自己产生的提示（例如刷新失败）；下一次视图更新时清空。 */
+let localNotice = ''
 
 const el = id => document.getElementById(id)
 
@@ -302,7 +306,10 @@ function renderCard(tool) {
       h('span', { class: 'card-name', text: tool.name, title: tool.name }), tag),
     h('p', { class: 'card-desc', text: tool.description }),
     commands === '' ? null : h('div', { class: 'card-commands', text: commands, title: commands }),
-    error === undefined ? null : h('div', { class: 'card-error', text: error }),
+    // 提示是一句本地化说明，原始的技术原因留在 title 里，供排查时查看。
+    error === undefined ? null : h('div', {
+      class: 'card-error', text: error.text, title: error.detail === '' ? undefined : error.detail,
+    }),
     renderActions(tool, meta),
   )
 }
@@ -332,8 +339,10 @@ function render() {
   el('search').placeholder = view.searchPlaceholder
   el('refresh').textContent = refreshPending ? view.refreshingLabel : view.refreshLabel
   el('refresh').disabled = refreshPending
-  el('notice').hidden = view.notice === ''
-  el('notice').textContent = view.notice
+  // 视图带来的提示优先；没有时用界面自己的（刷新失败这类主进程不会发视图的错误）。
+  const notice = view.notice === '' ? localNotice : view.notice
+  el('notice').hidden = notice === ''
+  el('notice').textContent = notice
   el('summary').replaceChildren(
     h('span', { text: view.summaryLabel }),
     h('span', { class: 'spacer' }),
@@ -373,13 +382,19 @@ function render() {
 async function run(action, id) {
   errors.delete(id)
   render()
+  let ok = true
   try {
     await action()
   } catch (error) {
+    ok = false
     if (id !== undefined) {
       const message = errorMessage(error)
       // 取消是用户主动行为，不是失败：恢复卡片即可，不该留下一条错误。
-      if (!message.includes(CANCELLED)) errors.set(id, message)
+      if (!message.includes(CANCELLED)) {
+        errors.set(id, message.includes(BUSY)
+          ? { text: view.installBusyLabel, detail: '' }
+          : { text: view.installFailedLabel, detail: message })
+      }
     }
   } finally {
     if (id !== undefined && installing === id) {
@@ -388,6 +403,7 @@ async function run(action, id) {
     }
     render()
   }
+  return ok
 }
 
 /**
@@ -409,6 +425,7 @@ async function reload() {
   view = await window.dshToolchain.status()
   // 刷新后旧的错误提示多半已经过期，清掉避免残留误导。
   errors.clear()
+  localNotice = ''
   render()
 }
 
@@ -421,11 +438,16 @@ el('refresh').addEventListener('click', () => {
   refreshPending = true
   render()
   void run(async () => { await window.dshToolchain.refresh() }, undefined)
+    // 全局动作没有归属卡片，失败只能写在顶部提示条里：否则界面恢复如常，用户以为
+    // 索引已经刷新过。
+    .then(ok => { localNotice = ok ? '' : view.refreshFailedLabel; render() })
     .finally(() => { refreshPending = false; render() })
 })
 
 window.dshToolchain.subscribe(next => {
   view = next
+  // 主进程发来新状态说明有进展，界面自己那条提示已经过期。
+  localNotice = ''
   render()
 })
 

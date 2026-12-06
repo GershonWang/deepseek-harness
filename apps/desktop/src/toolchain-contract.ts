@@ -170,6 +170,18 @@ export interface ToolchainView {
   readonly sourceLabel: string
   /** Non-fatal notice, for example that the index could not be refreshed. */
   readonly notice: string
+  /** Shown in the notice bar when refreshing the index fails. */
+  readonly refreshFailedLabel: string
+  /**
+   * Shown on a card whose install failed.
+   *
+   * The main-process message carries transport detail (URLs, HTTP status, the archiver's
+   * stderr) that is neither localized nor meant for this card; the document shows this
+   * sentence and keeps the original as the element's tooltip.
+   */
+  readonly installFailedLabel: string
+  /** Shown when a second install is refused because one is already running. */
+  readonly installBusyLabel: string
   /** Field labels used by the cards. */
   readonly labels: {
     readonly install: string

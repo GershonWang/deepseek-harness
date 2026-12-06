@@ -91,6 +91,12 @@ export interface ToolchainMessages {
   readonly sourceCache: string
   readonly sourceBuiltin: string
   readonly noticeOffline: string
+  /** Shown when refreshing the index fails; the document shows it in the notice bar. */
+  readonly refreshFailed: string
+  /** Shown on a card whose install failed, replacing the raw main-process message. */
+  readonly installFailed: string
+  /** Shown when a second install is refused because one is already running. */
+  readonly installBusy: string
 }
 
 /** Inputs for one view composition. */
@@ -273,6 +279,9 @@ export async function composeToolchainView(input: ComposeInput): Promise<Toolcha
     summaryLabel: input.messages.summary.replace('{installed}', String(installedCount)).replace('{total}', String(tools.length)),
     sourceLabel,
     notice: input.offline ? input.messages.noticeOffline : '',
+    refreshFailedLabel: input.messages.refreshFailed,
+    installFailedLabel: input.messages.installFailed,
+    installBusyLabel: input.messages.installBusy,
     labels: {
       install: input.messages.install,
       installing: input.messages.installing,

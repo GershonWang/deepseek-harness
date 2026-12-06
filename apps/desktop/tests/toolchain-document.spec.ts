@@ -34,6 +34,8 @@ const messages: ToolchainMessages = {
   deactivate: '切回随包版本', bundledActive: '随包', inactive: '已停用', phaseDownloading: '下载中',
   phaseVerifying: '校验中', phaseExtracting: '解压中', sourceRemote: '索引已更新',
   sourceCache: '使用缓存的索引', sourceBuiltin: '使用内置索引（离线）', noticeOffline: '无法刷新索引。',
+  refreshFailed: '无法刷新索引，请检查网络后重试。', installFailed: '安装失败，请检查网络后重试。',
+  installBusy: '另一个工具正在安装，请等待它完成。',
 }
 
 /** How the scripted installer settles. */
@@ -46,6 +48,8 @@ interface DocumentHarness {
   behave(behavior: InstallBehavior): void
   /** Make a specific tool id refuse to start, like the main process does while busy. */
   busyFor(id: string): void
+  /** Make the next refresh fail. */
+  failRefresh(): void
   /** Push one progress report into the document. */
   progress(report: ToolchainProgressView): void
   /** Element text for a card, or an empty string when the card is absent. */
@@ -105,6 +109,7 @@ async function composeFixture(): Promise<ToolchainView> {
 async function openDocument(): Promise<DocumentHarness> {
   const view = await composeFixture()
   let behavior: InstallBehavior = 'hang'
+  let refreshFails = false
   const busy = new Set<string>()
   const progressHandlers: Array<(report: ToolchainProgressView) => void> = []
   const installs: Array<{ id: string; version: string }> = []
@@ -128,7 +133,9 @@ async function openDocument(): Promise<DocumentHarness> {
     uninstall: async () => undefined,
     activate: async () => undefined,
     deactivate: async () => undefined,
-    refresh: async () => undefined,
+    refresh: async () => {
+      if (refreshFails) throw new Error('toolchain: index refresh failed')
+    },
   }
 
   const dom = await JSDOM.fromFile(pagePath, {
@@ -150,6 +157,7 @@ async function openDocument(): Promise<DocumentHarness> {
     window: dom.window,
     behave: (next) => { behavior = next },
     busyFor: (id) => { busy.add(id) },
+    failRefresh: () => { refreshFails = true },
     progress: (report) => { for (const handler of progressHandlers) handler(report) },
     cardText: (name) => {
       const card = [...dom.window.document.querySelectorAll('.card')]
@@ -192,8 +200,12 @@ describe('toolchain document', () => {
     expect(text).not.toContain('下载中')
     expect(harness.window.document.querySelectorAll('.progress')).toHaveLength(0)
     expect(text).toContain('安装')
-    expect(text).toContain('404')
     expect(text).not.toContain('取消')
+    // A localized sentence replaces the raw transport message, which stays in the tooltip.
+    expect(text).toContain('安装失败，请检查网络后重试。')
+    expect(text).not.toContain('toolchain:')
+    const error = harness.window.document.querySelector('.card-error')
+    expect(error?.getAttribute('title')).toContain('404')
   })
 
   it('treats a cancellation as the user ending the install, not as a failure', async () => {
@@ -226,7 +238,7 @@ describe('toolchain document', () => {
 
     // The refusal belongs to Maven; Go must keep its progress and cancel control.
     expect(harness.cardText('Go')).toContain('下载中')
-    expect(harness.cardText('Maven')).toContain('install is running')
+    expect(harness.cardText('Maven')).toContain('另一个工具正在安装，请等待它完成。')
   })
 
   it('keeps the chosen version line across a re-render and installs that one', async () => {
@@ -266,6 +278,21 @@ describe('toolchain document', () => {
     search.dispatchEvent(new harness.window.Event('input', { bubbles: true }))
     await harness.settle()
     expect(cardNames()).toEqual(['Python 3.12'])
+  })
+
+  it('reports a failed index refresh instead of looking successful', async () => {
+    const harness = await openDocument()
+    harness.failRefresh()
+    const refresh = harness.window.document.getElementById('refresh') as HTMLButtonElement
+    refresh.click()
+    await harness.settle()
+    await harness.settle()
+
+    const notice = harness.window.document.getElementById('notice')
+    expect(notice.hidden).toBe(false)
+    expect(notice.textContent).toContain('无法刷新索引')
+    // The control is usable again so the user can retry.
+    expect(refresh.disabled).toBe(false)
   })
 
   it('sizes the progress fill from the percentage it reports', async () => {

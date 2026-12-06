@@ -1572,6 +1572,9 @@ async function main(): Promise<void> {
       sourceCache: messages.toolchainSourceCache,
       sourceBuiltin: messages.toolchainSourceBuiltin,
       noticeOffline: messages.toolchainOffline,
+      refreshFailed: messages.toolchainRefreshFailed,
+      installFailed: messages.toolchainInstallFailed,
+      installBusy: messages.toolchainInstallBusy,
     }
   }
   /** Compose the window's view from the index in effect and the tools root on disk. */
