@@ -103,7 +103,9 @@ export class DesktopToolchainWindow {
     window.on('closed', () => {
       // A window closed mid-install leaves nothing to report to, so the install stops.
       this.running?.abort()
-      this.running = undefined
+      // 中止是异步生效的：这里不能顺手清掉 `running`，否则重开窗口后「同一时间只允许
+      // 一个安装」的守卫失效，两个安装会争同一个缓存与目标目录。清空交给安装自己的
+      // finally，它在 settle 时才执行。
       if (this.window === window) this.window = undefined
       this.removeHandlers()
     })
