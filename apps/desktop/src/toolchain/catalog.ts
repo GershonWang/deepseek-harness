@@ -169,17 +169,32 @@ function parseVersion(value: unknown, id: string, position: number): ToolVersion
   const url = value.url
   const sha256 = value.sha256
   if (typeof version !== 'string' || version === '') throw new Error(`toolchain: ${id} has a version without a label`)
+  // 版本号会拼进 `~/.dsh-tools/<id>-<version>`，而这个路径后面要经过 rm 与 chmod：
+  // 与 id 同一条判据，不能让它跳出工具根目录。
+  if (!isValidToolId(version)) throw new Error(`toolchain: ${id} has a version that is not a usable directory name`)
   if (typeof url !== 'string' || url === '') throw new Error(`toolchain: ${id} ${version} has no url`)
   if (typeof sha256 !== 'string' || sha256 === '') throw new Error(`toolchain: ${id} ${version} has no sha256`)
+  const binRel = value.bin_rel
+  const libRel = value.lib_rel
+  if (binRel !== undefined && (typeof binRel !== 'string' || !isSafeRelativePath(binRel))) {
+    throw new Error(`toolchain: ${id} ${version} has an unsafe bin_rel`)
+  }
+  if (libRel !== undefined && (typeof libRel !== 'string' || !isSafeRelativePath(libRel))) {
+    throw new Error(`toolchain: ${id} ${version} has an unsafe lib_rel`)
+  }
+  const binDirs = value.bin_dirs === undefined ? undefined : stringList(value.bin_dirs)
+  if (binDirs !== undefined && !binDirs.every(isSafeRelativePath)) {
+    throw new Error(`toolchain: ${id} ${version} has an unsafe bin_dirs entry`)
+  }
   return {
     version,
     url,
     sha256: sha256.toLowerCase(),
     ...(typeof value.major === 'string' && value.major !== '' ? { major: value.major } : {}),
     ...(typeof value.size === 'number' && Number.isSafeInteger(value.size) && value.size > 0 ? { size: value.size } : {}),
-    ...(typeof value.bin_rel === 'string' ? { bin_rel: value.bin_rel } : {}),
-    ...(typeof value.lib_rel === 'string' ? { lib_rel: value.lib_rel } : {}),
-    ...(Array.isArray(value.bin_dirs) ? { bin_dirs: stringList(value.bin_dirs) } : {}),
+    ...(typeof binRel === 'string' ? { bin_rel: binRel } : {}),
+    ...(typeof libRel === 'string' ? { lib_rel: libRel } : {}),
+    ...(binDirs === undefined ? {} : { bin_dirs: binDirs }),
     ...(record(value.bin_names) ? { bin_names: value.bin_names as Record<string, string> } : {}),
   }
 }
@@ -199,6 +214,24 @@ export function isValidToolId(id: string): boolean {
   if (id === '' || id === '.' || id === '..') return false
   if (id.includes('/') || id.includes('\\')) return false
   return true
+}
+
+/**
+ * Whether a relative path can safely join an installed version directory.
+ *
+ * `bin_rel`, `lib_rel`, and `bin_dirs` come from the same remote index as ids and are
+ * joined onto a path that later reaches `chmod` and `rm`. A value containing `..`, an
+ * absolute path, or a NUL would escape the version directory, so it is rejected where
+ * the index is parsed rather than at each consumer.
+ * @param value - candidate relative path.
+ * @returns whether it stays strictly inside its base directory.
+ */
+export function isSafeRelativePath(value: string): boolean {
+  if (value.includes('\0') || value.includes('\\')) return false
+  if (value.startsWith('/')) return false
+  // An empty value or `.` names the version root itself, which distributions that keep
+  // binaries at the top level rely on; only `..` climbs out of the directory.
+  return value.split('/').every(segment => segment !== '..')
 }
 
 /** @param value - value to test. @returns whether it is a plain object. */
@@ -231,7 +264,12 @@ export interface ToolsLayout {
 export function toolsLayout(root: string): ToolsLayout {
   return {
     root,
-    versionDir: (id, version) => join(root, `${id}-${version}`),
+    versionDir: (id, version) => {
+      // 纵深防御：这两个值都应已由 parseToolIndex 校验过。这里再挡一次，避免以后的
+      // 调用方直接拿外部字符串拼出一个会跳出工具根目录的路径。
+      if (!isValidToolId(id) || !isValidToolId(version)) throw new Error('toolchain: unsafe version directory')
+      return join(root, `${id}-${version}`)
+    },
     currentLink: id => join(root, 'current', id),
     cache: join(root, 'cache'),
   }

@@ -71,6 +71,52 @@ describe('index parsing', () => {
   it('treats ids that are ordinary names as usable', () => {
     for (const id of ['go', 'node', 'jdk-21', 'a.b']) expect(isValidToolId(id)).toBe(true)
   })
+
+  it('rejects a version that could escape the tools directory', () => {
+    // A version is joined into `<root>/<id>-<version>` and that path later reaches rm.
+    for (const version of ['../etc', 'a/b', 'a\\b', '.', '..']) {
+      expect(() => parseToolIndex({
+        tools: [{ id: 'go', versions: [{ version, url: 'https://e.test/a', sha256: 'aa' }] }],
+      })).toThrow()
+    }
+    // Ordinary labels stay usable, including build metadata.
+    for (const version of ['1.27.1', '21.0.12.1', '1.0.0+build.5']) {
+      expect(parseToolIndex({
+        tools: [{ id: 'go', versions: [{ version, url: 'https://e.test/a', sha256: 'aa' }] }],
+      }).tools[0]?.versions[0]?.version).toBe(version)
+    }
+  })
+
+  it('rejects relative paths that climb out of an installed version', () => {
+    // bin_rel reaches chmod and lib_rel the library links; `..` would point outside.
+    for (const field of ['bin_rel', 'lib_rel']) {
+      for (const value of ['../etc', '/etc', 'a/../../b']) {
+        expect(() => parseToolIndex({
+          tools: [{ id: 'go', versions: [{ version: '1', url: 'https://e.test/a', sha256: 'aa', [field]: value }] }],
+        })).toThrow()
+      }
+    }
+    for (const value of ['../etc', '/etc']) {
+      expect(() => parseToolIndex({
+        tools: [{ id: 'go', versions: [{ version: '1', url: 'https://e.test/a', sha256: 'aa', bin_dirs: [value] }] }],
+      })).toThrow()
+    }
+    // Nested directories are legitimate, and an empty value names the version root
+    // itself, which distributions keeping binaries at the top level rely on.
+    const nested = parseToolIndex({
+      tools: [{ id: 'go', versions: [{ version: '1', url: 'https://e.test/a', sha256: 'aa', bin_rel: 'usr/bin', lib_rel: '' }] }],
+    })
+    expect(nested.tools[0]?.versions[0]?.bin_rel).toBe('usr/bin')
+    expect(nested.tools[0]?.versions[0]?.lib_rel).toBe('')
+  })
+
+  it('refuses to build a version directory from an unchecked name', () => {
+    const layout = toolsLayout(temporaryRoot())
+    // The layout helper is the last place that can stop a path escaping the root.
+    expect(() => layout.versionDir('go', '../etc')).toThrow()
+    expect(() => layout.versionDir('../x', '1')).toThrow()
+    expect(layout.versionDir('go', '1.27.1')).toMatch(/go-1\.27\.1$/u)
+  })
 })
 
 describe('version groups', () => {
