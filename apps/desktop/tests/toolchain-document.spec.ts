@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import { JSDOM } from 'jsdom'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { afterEach, describe, expect, it } from 'vitest'
+import { parseToolIndex, toolsLayout } from '../src/toolchain/catalog.ts'
+import { composeToolchainView, type ToolchainMessages } from '../src/toolchain-view.ts'
+import type { ToolchainProgressView, ToolchainView } from '../src/toolchain-contract.ts'
+
+/**
+ * The toolchain document as the user actually runs it.
+ *
+ * `toolchain.js` is a plain script served to a sandboxed renderer, so nothing
+ * type-checks its state handling; the failures it shipped with — a card frozen on its
+ * progress bar after a failed or cancelled install, with no way back to the install
+ * button — are invisible to every spec that only exercises `src/`. jsdom runs the real
+ * document against a scripted bridge, so those transitions are asserted on the DOM the
+ * user sees.
+ */
+
+const here = dirname(fileURLToPath(import.meta.url))
+const pagePath = resolve(here, '../renderer/toolchain.html')
+const pageUrl = pathToFileURL(pagePath).href
+
+const messages: ToolchainMessages = {
+  title: '工具链市场', searchPlaceholder: '搜索工具…', refresh: '刷新索引', refreshing: '正在刷新…',
+  categoriesLabel: '分类', allCategories: '全部', noMatches: '没有匹配的工具。', empty: '当前没有可用的工具。',
+  summary: '已安装 {installed} / {total}', install: '安装', installing: '正在安装…', cancel: '取消',
+  uninstall: '卸载', switchVersion: '切换版本', update: '更新', installedTag: '已安装',
+  bundledTag: '随包', version: '版本', category: '分类', commands: '命令',
+  bundled: '内置工具链', bundledShow: '查看内置清单', bundledHint: '随应用交付。',
+  deactivate: '切回随包版本', bundledActive: '随包', inactive: '已停用', phaseDownloading: '下载中',
+  phaseVerifying: '校验中', phaseExtracting: '解压中', sourceRemote: '索引已更新',
+  sourceCache: '使用缓存的索引', sourceBuiltin: '使用内置索引（离线）', noticeOffline: '无法刷新索引。',
+}
+
+/** How the scripted installer settles. */
+type InstallBehavior = 'success' | 'fail' | 'cancel' | 'hang'
+
+/** Test handle over one loaded document. */
+interface DocumentHarness {
+  readonly window: JSDOM['window']
+  /** Make the next install settle in the given way. */
+  behave(behavior: InstallBehavior): void
+  /** Make a specific tool id refuse to start, like the main process does while busy. */
+  busyFor(id: string): void
+  /** Push one progress report into the document. */
+  progress(report: ToolchainProgressView): void
+  /** Element text for a card, or an empty string when the card is absent. */
+  cardText(name: string): string
+  /** Click the button with this label inside the named card. */
+  click(name: string, label: string): void
+  /** Let pending promise callbacks and timeouts run. */
+  settle(): Promise<void>
+}
+
+const roots: string[] = []
+
+/** @returns a temporary tools root removed after the test. */
+function temporaryRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-tc-doc-'))
+  roots.push(root)
+  return root
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+/** Compose a view over a two-tool catalog, one installed and one not. */
+async function composeFixture(): Promise<ToolchainView> {
+  const index = parseToolIndex({
+    version: 1,
+    tools: [
+      {
+        id: 'go', name: 'Go', category: 'lang', description: 'Go 编程语言工具链', provides: ['go'],
+        versions: [{ version: '1.27.1', url: 'https://e.test/go.tar.gz', sha256: 'a'.repeat(64), size: 1024 }],
+      },
+      {
+        id: 'maven', name: 'Maven', category: 'build', description: 'Java 项目构建与依赖管理', provides: ['mvn'],
+        versions: [{ version: '3.9.16', url: 'https://e.test/maven.tar.gz', sha256: 'b'.repeat(64), size: 2048 }],
+      },
+    ],
+  })
+  return await composeToolchainView({
+    index, layout: toolsLayout(temporaryRoot()), messages, locale: 'zh', source: 'remote', offline: false,
+  })
+}
+
+/** Load the real document against a scripted bridge. */
+async function openDocument(): Promise<DocumentHarness> {
+  const view = await composeFixture()
+  let behavior: InstallBehavior = 'hang'
+  const busy = new Set<string>()
+  const progressHandlers: Array<(report: ToolchainProgressView) => void> = []
+  let cancelAction: (() => void) | undefined
+
+  const bridge = {
+    status: async () => view,
+    subscribe: () => undefined,
+    onProgress: (handler: (report: ToolchainProgressView) => void) => { progressHandlers.push(handler) },
+    install: async (id: string): Promise<void> => {
+      if (busy.has(id)) throw new Error('desktop toolchain: an install is running')
+      if (behavior === 'hang') await new Promise<void>(() => undefined)
+      if (behavior === 'fail') throw new Error('toolchain: download failed with 404')
+      if (behavior === 'cancel') {
+        await new Promise<void>((resolveCancel) => { cancelAction = resolveCancel })
+        throw new Error('toolchain: install cancelled')
+      }
+    },
+    cancel: async () => { cancelAction?.() },
+    uninstall: async () => undefined,
+    activate: async () => undefined,
+    deactivate: async () => undefined,
+    refresh: async () => undefined,
+  }
+
+  const dom = await JSDOM.fromFile(pagePath, {
+    runScripts: 'dangerously',
+    resources: 'usable',
+    url: pageUrl,
+    beforeParse(window) {
+      // jsdom implements no media queries; the document only reads the dark flag.
+      Reflect.set(window, 'matchMedia', () => ({
+        matches: false, addEventListener: () => undefined, removeEventListener: () => undefined,
+      }))
+      Reflect.set(window, 'dshToolchain', bridge)
+    },
+  })
+  await new Promise<void>(resolveLoad => dom.window.addEventListener('load', () => resolveLoad()))
+  const settle = async () => { await new Promise(resolveTick => setTimeout(resolveTick, 0)) }
+
+  return {
+    window: dom.window,
+    behave: (next) => { behavior = next },
+    busyFor: (id) => { busy.add(id) },
+    progress: (report) => { for (const handler of progressHandlers) handler(report) },
+    cardText: (name) => {
+      const card = [...dom.window.document.querySelectorAll('.card')]
+        .find(candidate => candidate.querySelector('.card-name')?.textContent === name)
+      return card?.textContent ?? ''
+    },
+    click: (name, label) => {
+      const card = [...dom.window.document.querySelectorAll('.card')]
+        .find(candidate => candidate.querySelector('.card-name')?.textContent === name)
+      const button = [...(card?.querySelectorAll('button') ?? [])]
+        .find(candidate => candidate.textContent === label)
+      ;(button as HTMLButtonElement | undefined)?.click()
+    },
+    settle,
+  }
+}
+
+/** Progress report for a tool, defaulting to a determinate download. */
+function report(id: string, percent: number): ToolchainProgressView {
+  return { id, phase: '下载中', percent, determinate: true, transferred: '30 MB / 71 MB', cancellable: true }
+}
+
+describe('toolchain document', () => {
+  it('returns the install button after a failed install and keeps the reason visible', async () => {
+    const harness = await openDocument()
+    harness.behave('fail')
+    harness.click('Maven', '安装')
+    harness.progress(report('maven', 42))
+    await harness.settle()
+    await harness.settle()
+
+    const text = harness.cardText('Maven')
+    // The card must not stay on a frozen progress bar: that leaves no way to retry.
+    expect(text).not.toContain('下载中')
+    expect(harness.window.document.querySelectorAll('.progress')).toHaveLength(0)
+    expect(text).toContain('安装')
+    expect(text).toContain('404')
+    expect(text).not.toContain('取消')
+  })
+
+  it('treats a cancellation as the user ending the install, not as a failure', async () => {
+    const harness = await openDocument()
+    harness.behave('cancel')
+    harness.click('Maven', '安装')
+    harness.progress(report('maven', 20))
+    await harness.settle()
+    harness.click('Maven', '取消')
+    await harness.settle()
+    await harness.settle()
+
+    const text = harness.cardText('Maven')
+    expect(text).toContain('安装')
+    expect(text).not.toContain('取消')
+    expect(text).not.toContain('cancelled')
+    expect(text).not.toContain('失败')
+  })
+
+  it('keeps a running install when another card is refused as busy', async () => {
+    const harness = await openDocument()
+    harness.behave('hang')
+    harness.busyFor('maven')
+    harness.click('Go', '安装')
+    harness.progress(report('go', 30))
+    await harness.settle()
+    harness.click('Maven', '安装')
+    await harness.settle()
+    await harness.settle()
+
+    // The refusal belongs to Maven; Go must keep its progress and cancel control.
+    expect(harness.cardText('Go')).toContain('下载中')
+    expect(harness.cardText('Maven')).toContain('install is running')
+  })
+})

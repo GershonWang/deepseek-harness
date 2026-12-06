@@ -23,6 +23,8 @@ let refreshPending = false
 let bundledOpen = false
 /** 版本下拉里代表「随包副本」的取值；用不可能撞上真实版本号的字符串。 */
 const BUNDLED_OPTION = '\u0000bundled'
+/** 主进程在用户取消安装后给出的说明；它不是失败，卡片不该留下错误。 */
+const CANCELLED = 'install cancelled'
 
 const el = id => document.getElementById(id)
 
@@ -332,6 +334,14 @@ function render() {
  * 执行一次操作，把失败显示在对应卡片上。
  *
  * 失败不弹全局对话框：一次安装失败只和那张卡片有关，弹窗会打断其余浏览。
+ *
+ * 无论成功、失败还是取消，操作结束都要清掉这张卡片的进行中状态。主进程只在成功时
+ * 上报进度 100，失败与取消没有终态事件；只靠进度判断的话，卡片会永远停在进度条上，
+ * 连「安装」按钮都回不来。清理只针对本卡片的 id，避免别的卡片操作失败时误清正在
+ * 安装的那张。
+ *
+ * @param action - 交给主进程的动作。
+ * @param id - 动作归属的卡片 id；刷新索引这类全局动作没有归属。
  */
 async function run(action, id) {
   errors.delete(id)
@@ -340,11 +350,31 @@ async function run(action, id) {
     await action()
   } catch (error) {
     if (id !== undefined) {
-      const message = error instanceof Error ? error.message : String(error)
-      errors.set(id, message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      const message = errorMessage(error)
+      // 取消是用户主动行为，不是失败：恢复卡片即可，不该留下一条错误。
+      if (!message.includes(CANCELLED)) errors.set(id, message)
     }
+  } finally {
+    if (id !== undefined && installing === id) {
+      installing = ''
+      progress.delete(id)
+    }
+    render()
   }
-  render()
+}
+
+/**
+ * 一条 IPC 失败的说明文本。
+ *
+ * Electron 会把主进程的错误包成 `Error invoking remote method 'channel': Error: …`，
+ * 前缀是传输细节，卡片上只留主进程给的那半句。
+ *
+ * @param error - 捕获到的失败。
+ * @returns 去掉传输前缀的说明。
+ */
+function errorMessage(error) {
+  const text = error instanceof Error ? error.message : String(error)
+  return text.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
 /** 拉取最新视图并重绘。 */
