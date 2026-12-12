@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 One `.uab` that provides two commands: `/opt/apps/com.deepseek.dsh-desktop/files/bin/dsh-desktop` starts the Electron application with `--no-sandbox`, and `/opt/apps/com.deepseek.dsh-desktop/files/bin/dsh` is the CLI the application carries; the tray Terminal and any other container terminal run it directly because `$PREFIX/bin` leads the container PATH.
 
-Electron Desktop is self-contained: it ships its own Electron runtime and its own `resources/app.asar/dsh` tree, so the bundle adds no second Node runtime and no second harness tree. The unpacked Linux x64 application measures about 1.1 GB (Electron 227 MB, primary runtime 496 MB, dsh tree 331 MB), the same order as the thin-shell bundle: bundling an Electron application does not shrink the payload.
+Electron Desktop is self-contained: it ships its own Electron runtime and its own `resources/app.asar/dsh` tree, so the bundle adds no second Node runtime and no second harness tree. The unpacked Linux x64 application measures about 1.2 GiB: the primary runtime takes 328 MiB, the Electron runtime 276 MiB, the dsh tree 310 MiB (241 MiB of it the native Office engine), and the bundled toolchain 88 MiB. That is the same order as the thin-shell bundle: bundling an Electron application does not shrink the payload.
 
 ## Why the upstream packaging entry is not reused
 
@@ -52,5 +52,5 @@ Electron renders its own input methods and clipboard, so the WebKitGTK-only pack
 ## Known limits
 
 - The bundle has no code signing, notarization, or in-app updater, because the Linglong container forbids privilege escalation. The Electron sandbox is therefore disabled with `--no-sandbox`. Because no `app-update.yml` reaches the installed tree, the application also presents no update command, tray entry, channel row, or sidebar status, and never polls a feed: those controls appear only in builds that carry one.
-- Office conversion selects the WASM engine on Linux, because the pinned `libreoffice-kit` declares native packages for macOS and Windows only.
+- Office conversion runs on the pinned `libreoffice-kit` native `linux-x64-glibc` engine, which the bundle ships at about 241 MiB unpacked and which dominates the dsh tree.
 - The runtime libraries come from the base runtime; the `depends` list in [`linglong.yaml`](linglong.yaml) only guarantees build-time resolution. Verified on Deepin 25 with version 0.1.0.2: the bundle installs and starts.

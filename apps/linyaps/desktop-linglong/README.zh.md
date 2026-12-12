@@ -10,7 +10,7 @@
 
 一个 `.uab`，提供两个命令：`/opt/apps/com.deepseek.dsh-desktop/files/bin/dsh-desktop` 用 `--no-sandbox` 启动 Electron 应用；`/opt/apps/com.deepseek.dsh-desktop/files/bin/dsh` 是应用自带的 CLI，托盘「终端」和容器里的其它终端都能直接执行它——`$PREFIX/bin` 在容器 PATH 首位。
 
-Electron Desktop 是自包含的：它自带 Electron 运行时，也自带 `resources/app.asar/dsh` 树，因此本包不再随包第二份 Node 运行时或 harness 树。Linux x64 上解包后的应用实测约 1.1 GB（Electron 227 MB、主运行时 496 MB、dsh 树 331 MB），与薄壳包同一量级：打包 Electron 应用并不会让负载变小。
+Electron Desktop 是自包含的：它自带 Electron 运行时，也自带 `resources/app.asar/dsh` 树，因此本包不再随包第二份 Node 运行时或 harness 树。Linux x64 上解包后的应用实测约 1.2 GiB：主运行时 328 MiB、Electron 运行时 276 MiB、dsh 树 310 MiB（其中原生 Office 引擎 241 MiB）、随包工具链 88 MiB。这与薄壳包同一量级：打包 Electron 应用并不会让负载变小。
 
 ## 为什么没有复用上游的打包入口
 
@@ -54,5 +54,5 @@ Chromium 的输入法与剪贴板由 Electron 自己处理，因此薄壳版随�
 ## 已知边界
 
 - 本包没有代码签名、公证与应用内更新，因为玲珑容器禁止提权。Electron 沙箱因此用 `--no-sandbox` 关闭。也因为没有 `app-update.yml` 进入安装树，应用不再显示检查更新命令、托盘入口、更新渠道行与左下角状态，也不再轮询更新源：这些控件只在带更新源的构建里出现。
-- Linux 上 Office 转换选用 WASM 引擎，因为锁定的 `libreoffice-kit` 只为 macOS 与 Windows 声明了原生包。
+- Office 转换使用锁定的 `libreoffice-kit` 原生 `linux-x64-glibc` 引擎，随包解包约 241 MiB，是 dsh 树体积的主要来源。
 - 运行期库由基础层提供：[`linglong.yaml`](linglong.yaml) 的 `depends` 只保证构建期可解析。已在 Deepin 25 上用 0.1.0.2 验证：包可安装并启动。
