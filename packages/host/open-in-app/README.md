@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use `dsh-host-open-in-app` with its [browser companion](../../client/ui-open-in-app/README.md) to let users open a workspace directory in an installed editor, Git GUI, terminal, or file manager. It offers a fixed application catalog and shows only entries that the host can verify; newly installed applications appear after restart, while missing launchers are removed when detected; inside a sandbox that declared a host-escape channel the host's own installs and removals instead reach the menu as it opens. Requests require WebServer admission and an owner Peer; non-owner Peers receive 403 before application probing, icon access, or launch. Detection and launch commands use configurable deadlines and do not pass inherited credentials to launched applications.
+Use `dsh-host-open-in-app` with its [browser companion](../../client/ui-open-in-app/README.md) to open a workspace directory in an installed editor, Git GUI, terminal, or file manager. It offers a fixed catalog and shows only host-verified entries; new applications appear after restart, missing launchers drop out when detected, and inside a sandbox with a declared host-escape channel the host's own installs and removals reach the menu as it opens. Requests require WebServer admission and an owner Peer; non-owner Peers receive 403 before application probing, icon access, or launch. Detection and launch use configurable deadlines and pass no inherited credentials to launched applications.
 
 ## Table of Contents
 

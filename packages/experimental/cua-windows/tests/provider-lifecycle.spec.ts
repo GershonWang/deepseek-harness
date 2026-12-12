@@ -40,12 +40,12 @@ it('provides the Host runtime cleanup to CUA when using an absolute helper overr
   const ctx = owner(), config = Config({ helperPath: resolve('fixture.exe'), pollIntervalMs: 13, maxDiffNotifications: 7 })
   await apply(ctx, config)
   expect(native.prepare).not.toHaveBeenCalled()
-  expect(native.construct).toHaveBeenCalledWith(ctx, 13, 60_000, 'pipe')
+  expect(native.construct).toHaveBeenCalledWith(ctx, 13, 'pipe')
   const backend = native.install.mock.calls[0]![2]
   expect(backend.helperPath).toBe(config.helperPath)
   expect(native.architecture).not.toHaveBeenCalled()
-  expect(backend.getGuidance('raw')).toBe(GUIDANCE)
-  expect(backend.getGuidance('standalone')).toBe(GUIDANCE)
+  expect(backend.getGuidance('raw', false)).toBe(GUIDANCE)
+  expect(backend.getGuidance('standalone', false)).toBe(GUIDANCE)
   expect(backend.permissionParameters('requestPermission', 'accessibility', 'en')).toEqual({ permission: 'accessibility' })
   expect(backend.capabilities).toMatchObject({ platform: 'windows', appLevelAccessibility: false, keyboard: ['window'] })
   expect(backend.capabilities.methods).toContain('getActionSchema')
@@ -54,7 +54,10 @@ it('provides the Host runtime cleanup to CUA when using an absolute helper overr
   expect(backend.capabilities.methods).toContain('findApps')
   expect(backend.capabilities.methods).toContain('launchApp')
   expect(backend.heldInputState).toBe(true)
-  expect(GUIDANCE).toContain('Key and mouse holds use desktop input.')
+  for (const kind of ['raw', 'standalone'] as const) {
+    expect(backend.getGuidance(kind, false)).not.toMatch(/useSystemInput|SendInput/)
+    expect(backend.getGuidance(kind, true)).toContain('With useSystemInput: true, Windows posts system input via SendInput.')
+  }
   const channel = { marker: 'native stream' }
   native.connect.mockReturnValue(channel)
   const options = { ...Config({}), helperPath: backend.helperPath, cwd: process.cwd() }
@@ -110,7 +113,7 @@ it('prepares the Windows architecture and stdio transport for WSL', async () => 
   await apply(ctx, Config({}))
   expect(native.prepare.mock.calls[0]![0].architecture).toBe('arm64')
   expect(native.architecture).not.toHaveBeenCalled()
-  expect(native.construct).toHaveBeenCalledWith(ctx, 25, 60_000, 'stdio')
+  expect(native.construct).toHaveBeenCalledWith(ctx, 25, 'stdio')
   expect(native.install.mock.calls[0]![2].helperPath).toBe('/mnt/c/cache/helper.exe')
 })
 

@@ -10,7 +10,7 @@ export const DESKTOP_SETTINGS_VERSION = '1' as const
 
 const preferencesSchema = z.object({
   allowTestAuthPopupWindow: z.boolean(),
-  channel: z.enum(['nightly', 'stable']),
+  channel: z.enum(['nightly', 'stable', 'develop']),
   channelUnlocked: z.boolean(),
 })
 const documentSchema = z.looseObject({
@@ -158,7 +158,8 @@ export class DesktopSettingsFile {
    * Malformed JSON/structure is rejected; a missing document starts empty. External editors must
    * not write concurrently. No runtime settings change here. Write errors distinguish unchanged,
    * uncertain write completion, and a committed write whose lock cleanup failed; no rollback is attempted.
-   * @param updates - Typed fields to replace; omitted keys remain unchanged.
+   * Legacy nightly eligibility is discarded on the first versioned write.
+   * @param updates - Typed fields to replace; other fields retain their migrated values.
    * @returns After atomic replacement and lock release; otherwise throws DesktopSettingsFileError.
    */
   async saveUpdates(updates: Partial<DesktopUpdatePreferences>): Promise<void> {
@@ -171,7 +172,8 @@ export class DesktopSettingsFile {
    *
    * The document keeps the two consumers apart: this write replaces the root `window` field and
    * leaves `updates` (including invalid or unknown entries) untouched, while `saveUpdates` does
-   * the reverse. Neither operation upgrades the version, because geometry is additive.
+   * the reverse. Like every versioned write, it migrates an unversioned document first, so a
+   * legacy nightly channel resets to stable here as well.
    * @param state - Geometry that already passed `window-state` validation.
    * @returns After atomic replacement and lock release; otherwise throws DesktopSettingsFileError.
    */
@@ -211,7 +213,8 @@ export class DesktopSettingsFile {
           effect = 'written'
           return this.inspect(next)
         }
-        const document = current.kind === 'ready' ? current.document : {}
+        const previous = current.kind === 'ready' ? current.document : {}
+        const document = previous.version === DESKTOP_SETTINGS_VERSION ? previous : migrateLegacyDocument(previous)
         const next = request.kind === 'save-window'
           ? { ...document, version: DESKTOP_SETTINGS_VERSION, window: request.window }
           : { ...document, version: DESKTOP_SETTINGS_VERSION, updates: { ...document.updates, ...request.updates } }

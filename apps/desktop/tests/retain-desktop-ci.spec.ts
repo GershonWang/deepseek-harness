@@ -181,3 +181,17 @@ it('rejects unsupported archive arguments without emitting upload paths', async 
   expect(result.stderr).toContain('desktop archival: usage: archive-desktop-ci.ts [--split-macos]')
   await expect(readFile(output)).rejects.toMatchObject({ code: 'ENOENT' })
 })
+
+it('rejects the Linux retention target that the Linglong chain owns', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'linux-retain-'))
+  roots.push(root)
+  const env = {
+    DSH_PACKAGING_CONFIG_DIR: join(root, 'config'), DSH_PACKAGING_PRESET: 'test', DSH_DESKTOP_UPDATE_CHANNEL: 'nightly',
+    DSH_DESKTOP_TARGET_PLATFORM: 'linux', DSH_DESKTOP_TARGET_ARCH: 'x64', PACKAGE_SOURCE_REF: 'master',
+    PACKAGE_SOURCE_SHA: 'b'.repeat(40), PACKAGE_VERSION: '1.0.0', GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_REPOSITORY: 'owner/repo', GITHUB_SHA: 'c'.repeat(40), RUNNER_NAME: 'linux',
+    DESKTOP_PUBLISH_RUNNERS: JSON.stringify({ linux: { label: 'dsh-linux', target: 'linux-x64' } }),
+  }
+  // Linux 产物由玲珑链发布，不进入保留目录，因此保留脚本在读取任何产物前就拒绝该目标。
+  await expect(retainDesktopCi(env, root)).rejects.toThrow('desktop retention: unsupported target linux-x64')
+})

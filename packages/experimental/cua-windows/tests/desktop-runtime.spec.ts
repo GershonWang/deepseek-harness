@@ -21,7 +21,7 @@ async function connect() {
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(LocalSubprocessRuntime)
   const config = { ...Config({}), helperPath: helperPath!, cwd: process.cwd() }
-  const runtime = new WindowsNativeRuntime(ctx, 25, config.timeoutMs, process.platform === 'win32' ? 'pipe' : 'stdio')
+  const runtime = new WindowsNativeRuntime(ctx, 25, process.platform === 'win32' ? 'pipe' : 'stdio')
   onTestFinished(() => runtime.dispose())
   const channel = runtime.connect(config)
   const client = new NativeClient(ctx, config, () => channel)
@@ -112,7 +112,7 @@ fixtureTest('adds permission attributes without merging discovery IDs or changin
   await copyFile(fixturePath!, launcherPath)
   await copyFile(join(runtimeDirectory, basename(fixturePath!)), runtimePath)
   const { client } = await connect()
-  const selection = AppResult.extend({ authorization: z.object({ id: z.string(), persistable: z.literal(true), iconPath: z.string(),
+  const selection = AppResult.extend({ authorization: z.strictObject({ id: z.string(), name: z.string(), iconPath: z.string(),
     attributes: z.record(z.string(), z.array(z.string())),
   }) })
   const launcher = selection.parse(await client.request('getApp', { selector: launcherPath }, signal))

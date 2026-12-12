@@ -18,6 +18,9 @@
           "type": "object",
           "properties": {},
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -41,6 +44,9 @@
           "type": "object",
           "properties": {},
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -80,6 +86,9 @@
             "maxAppMatches"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -111,6 +120,9 @@
             "selector"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -142,6 +154,9 @@
             "appHandle"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -173,6 +188,9 @@
             "appHandle"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -208,6 +226,9 @@
             "appHandle"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -239,6 +260,9 @@
             "appHandle"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -298,6 +322,9 @@
             "maxDepth"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -344,6 +371,9 @@
             "elementId"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -375,6 +405,9 @@
             "action"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -429,6 +462,9 @@
             "action"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -509,6 +545,9 @@
             "elementId"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -555,6 +594,7 @@
               ]
             },
             "useSystemInput": {
+              "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
               "type": "boolean"
             }
           },
@@ -565,6 +605,9 @@
             "direction"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -607,6 +650,7 @@
                   "description": "Opaque string defined by the platform provider, valid for at least the lifetime of one snapshot."
                 },
                 "useSystemInput": {
+                  "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
                   "type": "boolean"
                 }
               },
@@ -641,6 +685,7 @@
                   "minimum": 0
                 },
                 "useSystemInput": {
+                  "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
                   "type": "boolean"
                 }
               },
@@ -653,6 +698,9 @@
               "additionalProperties": false
             }
           ]
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -737,6 +785,7 @@
                   "maximum": 9007199254740991
                 },
                 "useSystemInput": {
+                  "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
                   "type": "boolean"
                 }
               },
@@ -813,6 +862,7 @@
                   "maximum": 9007199254740991
                 },
                 "useSystemInput": {
+                  "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
                   "type": "boolean"
                 }
               },
@@ -825,6 +875,9 @@
               "additionalProperties": false
             }
           ]
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -875,6 +928,9 @@
             "value"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -974,6 +1030,9 @@
             "text"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1013,6 +1072,9 @@
             "text"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1083,6 +1145,9 @@
             "maxDepth"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1109,6 +1174,10 @@
               "type": "string",
               "minLength": 1
             },
+            "useSystemInput": {
+              "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
+              "type": "boolean"
+            },
             "windowId": {
               "type": "string",
               "minLength": 1
@@ -1122,9 +1191,6 @@
               "items": {
                 "type": "string"
               }
-            },
-            "useSystemInput": {
-              "type": "boolean"
             }
           },
           "required": [
@@ -1132,6 +1198,9 @@
             "key"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1158,6 +1227,10 @@
               "type": "string",
               "minLength": 1
             },
+            "useSystemInput": {
+              "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
+              "type": "boolean"
+            },
             "windowId": {
               "type": "string",
               "minLength": 1
@@ -1172,9 +1245,6 @@
                 "down",
                 "up"
               ]
-            },
-            "useSystemInput": {
-              "type": "boolean"
             }
           },
           "required": [
@@ -1183,6 +1253,9 @@
             "direction"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1245,6 +1318,9 @@
             "deltaLinesY"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1319,6 +1395,10 @@
               "type": "number",
               "minimum": 0
             },
+            "useSystemInput": {
+              "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
+              "type": "boolean"
+            },
             "durationMs": {
               "type": "integer",
               "minimum": 1,
@@ -1328,9 +1408,6 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 240
-            },
-            "useSystemInput": {
-              "type": "boolean"
             }
           },
           "required": [
@@ -1344,6 +1421,9 @@
             "steps"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1380,6 +1460,9 @@
             "windowId"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1403,6 +1486,9 @@
           "type": "object",
           "properties": {},
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1437,6 +1523,9 @@
             "paths"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1502,6 +1591,9 @@
             "pollIntervalMs"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1541,6 +1633,9 @@
             "settingsMessage"
           ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1564,6 +1659,9 @@
           "type": "object",
           "properties": {},
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1587,6 +1685,9 @@
           "type": "object",
           "properties": {},
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1609,25 +1710,15 @@
         "params": {
           "type": "object",
           "properties": {
-            "appHandle": {
-              "type": "string"
-            },
-            "observations": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string"
-              },
-              "additionalProperties": {
-                "type": "string",
-                "pattern": "^[0-9]{1,20}$"
-              }
+            "readKey": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
             }
           },
-          "required": [
-            "appHandle",
-            "observations"
-          ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1645,12 +1736,28 @@
         },
         "method": {
           "type": "string",
-          "const": "clearWindowActivity"
+          "const": "startCompanion"
         },
         "params": {
           "type": "object",
-          "properties": {},
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "app-cast"
+            },
+            "socket": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "socket"
+          ],
           "additionalProperties": false
+        },
+        "prepare": {
+          "type": "boolean"
         }
       },
       "required": [

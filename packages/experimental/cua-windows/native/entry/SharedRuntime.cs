@@ -1,4 +1,3 @@
-// A managed Host connector leases an Explorer-launched service outside the Host's kill-on-close Job.
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
@@ -23,14 +22,20 @@ internal static class SharedRuntime
     internal static async Task Connect(string launcherId, string runtime, int timeoutMs, int graceMs)
     {
         using var deadline = new CancellationTokenSource(timeoutMs);
-        using var pipe = new NamedPipeClientStream(".", PipeName(runtime), PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using var pipe = new NamedPipeClientStream(".", PipeName(runtime), PipeDirection.InOut, PipeOptions.Asynchronous);
         try { pipe.Connect(0); }
         catch (TimeoutException)
         {
-            await using var sta = new StaDispatcher();
+            deadline.Token.ThrowIfCancellationRequested();
             var executable = Environment.ProcessPath!;
-            await sta.Invoke(() => ShellBroker.Launch(executable,
-                $"--shared-server --runtime-key {runtime} --connect-timeout-ms {timeoutMs} --grace-ms {graceMs}", 0), deadline.Token);
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = executable,
+                Arguments = $"--shared-server --runtime-key {runtime} --connect-timeout-ms {timeoutMs} --grace-ms {graceMs}",
+                WorkingDirectory = Path.GetDirectoryName(executable)!,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            }) ?? throw new NativeFailure("NATIVE_STARTUP", "The Windows desktop service could not be started");
             await pipe.ConnectAsync(deadline.Token);
         }
         var pid = VerifyServer(pipe, runtime);
@@ -50,7 +55,7 @@ internal static class SharedRuntime
         }, WireJson.Options));
         await Console.Out.FlushAsync();
         // Console.In's synchronized reader can block before it returns an asynchronous result.
-        var parent = Task.Run(() => Console.In.ReadLine());
+        var parent = Task.Run<string?>(() => Console.In.ReadLine());
         var stopped = reader.ReadAsync(8192, CancellationToken.None);
         if (await Task.WhenAny(parent, stopped) == stopped)
             throw new NativeFailure("NATIVE_EXITED", "The shared desktop service stopped; select applications again");
@@ -62,7 +67,7 @@ internal static class SharedRuntime
     {
         using var deadline = new CancellationTokenSource(timeoutMs);
         using var pipe = new NamedPipeClientStream(".", PipeName(runtime), PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            PipeOptions.Asynchronous);
         await pipe.ConnectAsync(deadline.Token);
         VerifyServer(pipe, runtime);
         using var input = Console.OpenStandardInput();
@@ -85,6 +90,7 @@ internal static class SharedRuntime
 
     private static uint VerifyServer(NamedPipeClientStream pipe, string runtime)
     {
+        FrameworkIpc.RequireCurrentUser(pipe);
         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var pid))
             throw new NativeFailure("NATIVE_PROTOCOL", "The Windows pipe server identity is unavailable");
         var path = Applications.RunningExecutable(checked((int)pid));
@@ -95,7 +101,7 @@ internal static class SharedRuntime
 
     internal static void Serve(string runtime, int timeoutMs, int graceMs)
     {
-        using var mutex = new Mutex(false, PipeName(runtime), new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = true });
+        using var mutex = FrameworkIpc.CreateMutex(PipeName(runtime));
         bool acquired;
         try { acquired = mutex.WaitOne(0); }
         catch (AbandonedMutexException) { acquired = true; }

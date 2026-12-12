@@ -44,13 +44,17 @@ import {
 import {
   VFS_EXAMPLE_SESSION_IDS,
   VFS_EXAMPLE_REASONING,
+  VFS_EXAMPLE_QUOTES_TITLE,
   VFS_EXAMPLE_SPACING_TITLE,
   VFS_EXAMPLE_TABLES_TITLE,
   VFS_EXAMPLE_WRAPPED_COMMAND,
   buildVfsExampleFiles,
 } from '../../../packages/experimental/webworker-runtime/tests/vfs-example-fixture.ts'
 import { captureStableAria, compareOrRefreshGolden, webSnapshotMode } from './scaffold.ts'
-import { expandOwningTurnProcess, hideSessionPanel, newEnglishPage, REPO_ROOT, saveFailureShot, showSessionPanel } from './support.ts'
+import {
+  expandOwningTurnProcess, hideSessionPanel, newEnglishPage, REPO_ROOT, saveFailureShot,
+  showSessionPanel,
+} from './support.ts'
 
 const DIST_ROOT = fileURLToPath(new URL('../dist', import.meta.url))
 /** Optional bundles that compose a profile of their own; the Web plugin page hides them, the Host inventory still reports them. */
@@ -484,7 +488,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     const showcase = sessions.getByRole('treeitem').filter({ hasText: SHOWCASE_TITLE })
     await expect.poll(() => showcase.count(), { timeout: 15_000 }).toBe(1)
     // The current-generation root samples ship beside the showcase and must be listed cold.
-    for (const title of [VFS_EXAMPLE_SPACING_TITLE, VFS_EXAMPLE_TABLES_TITLE]) {
+    for (const title of [VFS_EXAMPLE_SPACING_TITLE, VFS_EXAMPLE_TABLES_TITLE, VFS_EXAMPLE_QUOTES_TITLE]) {
       const sample = sessions.getByRole('treeitem').filter({ hasText: title })
       await expect.poll(() => sample.count(), { timeout: 15_000 }).toBe(1)
     }
@@ -515,7 +519,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     }
 
     const wrappedCall = page.locator('[data-chat-call-id="preview-wrapped-bash"]')
-    await wrappedCall.locator('[data-sample="bash"]').click()
+    await wrappedCall.locator('[data-sample="bash"] [data-disclosure-row]').click()
     const terminal = wrappedCall.locator('[data-terminal]')
     const originalWidth = await terminal.evaluate(element => element.style.width)
     try {
@@ -558,9 +562,9 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     await preview.getByRole('heading', { name: 'Preview Workspace', exact: true }).waitFor({ state: 'visible' })
     expect(await preview.locator('[data-dockkit-tab-title]').allTextContents()).toEqual(['PREVIEW.md'])
 
-    const catalog = (await showSessionPanel(page)).getByRole('tree', { name: 'Subagent sessions' })
-    await catalog.getByRole('treeitem', { name: /Review preview architecture/ }).waitFor()
-    await catalog.getByRole('treeitem', { name: /Continue preview verification/ }).waitFor()
+    const subagents = (await showSessionPanel(page)).locator('[data-session-panel-section="subagents"]')
+    await subagents.locator('[data-activity-row]').filter({ hasText: /Review preview architecture/ }).waitFor()
+    await subagents.locator('[data-activity-row]').filter({ hasText: /Continue preview verification/ }).waitFor()
     await hideSessionPanel(page)
 
     // Auto-prefetch may already have published the page, and a pointer click can

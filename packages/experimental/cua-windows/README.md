@@ -22,7 +22,7 @@ Discover Windows applications, obtain consent, then inspect and operate their wi
 <a id="setup"></a>
 ## Setup and configuration
 
-In a native Windows source checkout, activation uses the .NET 10 SDK on PATH to build the helper for the current architecture under `native/bin/win-<arch>`. Set `helperPath` to the absolute path of an existing executable to use it instead. For a manual build, run `pnpm run build:native:x64` or `pnpm run build:native:arm64` in this package. To use the standalone win-x64 ZIP, extract the entire archive and point `helperPath` at its exe. The framework-dependent `build:native` output in `native/bin/local` requires a matching Windows .NET runtime and an explicit `helperPath`.
+Windows x64 Desktop and npm installations include the helper under `native/bin/win-x64`. In a native Windows source checkout, activation uses the .NET 10 SDK on PATH to build the helper for the current architecture under `native/bin/win-<arch>`. Set `helperPath` to the absolute path of an existing executable to use it instead, such as an ARM64 build on an installed Windows ARM64 Host. For a manual build, run `pnpm run build:native:x64` or `pnpm run build:native:arm64` in this package. To use the standalone win-x64 ZIP, extract the entire archive and point `helperPath` at its exe. The framework-dependent `build:native` output in `native/bin/local` requires a matching Windows .NET runtime and an explicit `helperPath`.
 
 `buildTimeoutMs` defaults to 300000, `connectTimeoutMs` to 600000, and `pollIntervalMs` to 25. Accessibility reads default to 2000 nodes and depth 25. Pass `maxElements` and `maxDepth` to override either limit for one read. The bundle loads this provider only on native Windows. When configured explicitly in WSL, `windowsPowerShellPath` defaults to `powershell.exe`. The WSL cache currently copies only the exe, so a multi-file publish cannot start from that cache.
 
@@ -41,11 +41,11 @@ Discovery results contain `id`, `identity: null`, and `isRunning`, with `name` i
 
 ### Application and window selection
 
-The first time a conversation selects an application without a saved grant, the approval card offers **Reject**, **Allow for this session**, and, when the profile can save grants, **Always allow**. **Always allow** is the primary button. Selecting it grants access across conversations in the same profile until revoked on the Computer Use plugin page. Pressing Enter in the approval details grants access for the current conversation.
+The first time a conversation selects an application without a saved decision, the approval card offers **Reject**, **Allow** (primary), and, when the profile can save decisions, a **Remember my choice for this app** checkbox. Allowing without checking **Remember my choice for this app** grants access for the current session; rejecting without checking it denies only that request. Checking **Remember my choice for this app** saves an **Always allow** or **Always deny** rule across conversations in the same profile until cleared with **Ask again** on the Computer Use plugin page. Pressing Enter in the approval details allows access according to the current checkbox state.
 
 Application consent uses the [permission attributes](#permission-attributes) observed at selection. Versions and copies sharing an attribute can share consent regardless of executable location or signing. Permission equivalence does not merge discovery IDs, change launch targets or associate additional windows. A launcher and its runtime may share consent while remaining separate native application objects.
 
-The approval card and permission list use the shared Computer Use presentation and copy, showing the application name and icon. Reusing an application's consent within a conversation preserves its saved name and icon lookup target. Only an explicit **Always allow** choice saves a cross-conversation grant; existing session consent is not upgraded. Selecting an executable path retains that launch target even when its consent is shared with other copies.
+The approval card and permission list use the shared Computer Use presentation and copy, showing the application name and icon. The helper reads Shell artwork for packaged applications and executable artwork otherwise, falls back to the system's generic executable icon when artwork is unreadable, and reports no icon for a target that no longer exists. Reusing an application's consent within a conversation preserves its saved name and icon lookup target. Only an explicit **Always allow** choice saves a cross-conversation grant; existing session consent is not upgraded. Selecting an executable path retains that launch target even when its consent is shared with other copies.
 
 - `cua.getApp(id)` requests application consent and returns an App on success. It does not read accessibility state or activate the application. Stopped applications are launched through Explorer after consent.
 - `app.getWindows()` reads the application's current window list. One application can have multiple windows across multiple processes. Previously admitted HWNDs remain listed while valid, including hidden windows.
@@ -70,13 +70,32 @@ These attributes group permissions, not authenticated publishers. An application
 <a id="interaction-rules"></a>
 ## Interaction rules
 
+For actions with an enabled input policy, the Windows helper checks for a quiet interval, repeats at that interval while input remains recent, and checks once at the deadline. The helper checks the input interval under the desktop slot and holds it through target validation and dispatch. It releases the slot before waiting to retry. A request that waits for the Host's answer to the `prepare` frame behind `cua/operation-prepare` also releases the slot for that wait; afterwards it takes the slot, checks the input interval and validates its target again before it dispatches. The policies are independently configurable through Cordis:
+
+```yaml
+inputGap:
+  show: off
+  activate:       { quietForMs: 1000, maxWaitMs: 4000, events: keyboard }
+  useSystemInput: { quietForMs: 500,  maxWaitMs: 1000, events: all }
+```
+
+`show: off` skips input sampling and the input-gap deadline; normal desktop serialization, authorization, target validation and cancellation still apply. A `show` policy object enables the check, with omitted fields defaulting to 500 ms quiet, 2000 ms wait and `keyboard` events. `events` accepts `keyboard` or `all`; both time fields are positive integer milliseconds. A partial override retains the other defaults. `typeText`, `paste` and `scroll` always send system input on Windows and use `useSystemInput`'s policy. Launch uses `activate`'s policy because Windows can foreground the application. Reads, ordinary background input and explicit releases bypass the check. An admitted drag continues to its endpoint; task cancellation still releases its input.
+
+`USER_ACTIVE` means the final check found recent input. `DESKTOP_QUEUE_TIMEOUT` means the request did not acquire the desktop queue by its deadline. `INPUT_GAP_TIMEOUT` means a delayed check could not confirm a gap at the deadline. All three are tool failures before this action's first desktop effect; dependent input must stop. The next action checks again, including when window watches are off.
+
+A window accessibility read or screenshot starts a watch at sampling and confirms it on success. Dispatch to a window also starts or renews its watch, for 30 seconds by default. The first external key event, button press, wheel event or peer Agent dispatch on that window consumes the watch. Before the next model request, the Host verifies grants and combines hits into one reminder, sorting and deduplicating window IDs within each source. Pending hits survive turn boundaries until collected or disconnected. Set `recentActivityWindowMs` to a positive duration in milliseconds or `"off"` to disable watches independently of input admission. The [Windows input decision](../../../.agents/notes/implemented/feature/2026-12-04-windows-cua-window-input-gaps.md) describes attribution limits.
+
 1. Check `cua.getCapabilities()` before choosing an operation. Accessibility and keyboard input are window-scoped on Windows; screenshots and pointer actions also require a Window object.
 2. Read an accessibility tree before using element IDs. Absolute pointer coordinates use pixels in the latest returned screenshot, relative to that window. `relative: true` uses integer thousandths from 0 to 999 after an appropriate AX observation or screenshot. Capture again after a resize.
-3. `pressKey`, `click`, and `drag` accept `ctrl` (or `control`), `alt`, and `shift`. Only `click` and `drag` accept `win`. System keyboard and pointer input require the intended foreground window. Explain any necessary focus change, explicitly activate the application or ask the user to focus the target, and observe again. Do not assume that selecting an App or Window changes focus.
+3. `pressKey`, `click`, and `drag` accept `ctrl` (or `control`), `alt`, and `shift`. Only `click` and `drag` accept `win`. With `useSystemInput: true`, keyboard and pointer input require the intended foreground window; explain any necessary focus change, explicitly activate the application or ask the user to focus the target, and observe again. Omitted or false posts window messages without changing foreground. Do not assume that selecting an App or Window changes focus.
 4. Treat `dispatched` as dispatch evidence, not confirmation of the intended effect. Observe the result before continuing. On a changed window, stale snapshot, timeout, or cancellation, do not blindly repeat input or switch to another window.
 5. Respect denial and revocation. After a reconnect, select the application again to obtain a fresh handle.
 
-`win.toggleMouse(button, direction)` sends one system mouse button event at the current pointer. A down requires the selected window to be in the foreground and under the pointer. Release through the original Window object. An up releases the desktop button without switching focus or moving the pointer.
+In the Computer Use plugin details, **Allow requests to use the system mouse and keyboard** is off by default. Background window messages remain available. Turning it on allows explicit requests under the [profile’s system input policy](../cua/README.md#permission-controls).
+
+`useSystemInput` selects the route for one `mouseMove`, `toggleMouse`, `click`, `drag`, `pressKey`, or `sendKeyEvent`. Omitted or false posts window messages to the selected window without changing foreground. True uses the system keyboard and mouse queue and requires the intended foreground window; system pointer actions also check the target window.
+
+`win.toggleMouse(button, direction)` sends one mouse button event at the current pointer. With `useSystemInput: true`, a down requires the selected window to be in the foreground and under the pointer, and an up releases the desktop button without switching focus or moving the pointer. Omitted or false posts window messages to the selected window. Release through the original Window object.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -86,6 +105,16 @@ These attributes group permissions, not authenticated publishers. An application
 #### What the model sees
 
 The program receives application and window identifiers, observations, and action results. Selection alone does not provide an accessibility tree. After a successful program, a reminder lists any held keys and buttons with their window and desktop input mode. While one connection holds a key or button, another connection can use different keys or buttons. Program failure, cancellation and reset request release in reverse dispatch order. At disconnect, the helper makes a final bounded release attempt. If it fails or times out, the helper silently discards that connection’s records.
+
+##### Recent window activity
+
+```markdown
+<system-reminder>
+A user or an automated program interacted with windows 7 and 8.
+Another agent interacted with window 7.
+Recheck any listed window before relying on an earlier observation.
+</system-reminder>
+```
 
 #### Token effect
 
@@ -99,17 +128,17 @@ Inspected results append to model history. Retaining an App, Window, or returned
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The npm package omits the Windows helper. Use the [standalone ZIP on x64 or a matching build on ARM64](#setup).
-- Hover, click, scroll and drag use the system pointer. `requireSystemInputApproval` does not prompt separately for Windows pointer operations.
+- Installed packages include only the win-x64 helper. On Windows ARM64, set `helperPath` to a [matching build](#setup).
+- `scroll` uses the system pointer for wheel input. It has no window-message route or `useSystemInput` option and does not request separate system-input approval.
+- Background input (`useSystemInput` omitted or false) does not support UWP applications for keyboard because their input threads cannot be attached, and does not support UI frameworks with mouse-in-pointer enabled (UWP, WPF, WinUI) for mouse; Chromium-based applications are known to work. Held modifier and multi-key combinations rely on window-message delivery and can be unreliable.
 - Drag checks the topmost window only at its starting point. An overlay from another application along the path or at the destination can receive the drop even while the selected window stays in the foreground.
 - Held-input reminders and cleanup use the helper's own dispatches. If you press the same key or button while the helper holds it, its next up can also interrupt your press.
 - Windows routes input through the desktop. After focus changes or the original window closes, a confirmed release means the desktop accepted the up. The original window may not receive the event. Releasing a held input does not check the current foreground window or lock state. The release uses the saved up event and reports `foregroundChanged: null` for an explicit up. If Windows refuses an explicit cleanup request, further CUA input for the task is blocked. Inspect the desktop before starting another task.
 - Cleanup of temporary input inside complete actions does not check each key or button release. If an input remains held after a failure, release it manually before continuing.
-- Helper identity hashes only the exe. Different DLLs with the same apphost can reuse the old service. Stop Hosts using the same output directory before rebuilding to avoid locked files.
+- Stop Hosts using the same output directory before rebuilding to avoid locked files.
 - The Windows handshake requires a positive `maxClickHoldMs`. With zero, it fails with `INVALID_CONFIG` before ordinary clicks or status queries can run.
 - App-level accessibility is unavailable; select an explicit window before reading its tree.
 - If `getWindows()` is empty after launch, ask the user to open the required window.
-- Observation and input require an accessible, unlocked interactive Windows session. Screenshots require Windows Graphics Capture support; a listed window can still be unavailable for capture or input.
 - UI Automation enumerates children one sibling at a time. When an element disappears, Windows can refuse to step past it, so its later siblings are replaced by `[Child list incomplete.]` until a fresh read.
 
 <a id="dev-note"></a>

@@ -13,7 +13,8 @@ import { Recording } from '../src/client/audio.ts'
  * @returns the recording, device controls, and resource observations.
  */
 export function captureFixture(options: { empty?: boolean; recorderError?: boolean; constructError?: boolean } = {}) {
-  const trackStop = vi.fn(), close = vi.fn(async () => {}), disposed = vi.fn()
+  const trackStop = vi.fn<MediaStreamTrack['stop']>(), close = vi.fn(async () => {})
+  const disposed = vi.fn<ConstructorParameters<typeof Recording>[0]>()
   const rendering = vi.fn(async () => ({ getChannelData: () => new Float32Array([0.5, -0.5]) }))
   // 采集期中断：真实场景是采集轨道触发 ended（麦克风被拔掉/被系统回收）。
   const track = new EventTarget()
@@ -43,7 +44,7 @@ export function captureFixture(options: { empty?: boolean; recorderError?: boole
     return {
       destination: {},
       createBuffer: (_channels: number, length: number, _rate: number) => ({
-        length, copyToChannel: vi.fn(), getChannelData: () => new Float32Array(length),
+        length, copyToChannel: vi.fn<AudioBuffer['copyToChannel']>(), getChannelData: () => new Float32Array(length),
       }),
       createBufferSource: () => ({ buffer: null, connect() {}, start() {} }),
       startRendering: rendering,

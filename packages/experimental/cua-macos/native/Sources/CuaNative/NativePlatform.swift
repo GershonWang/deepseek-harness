@@ -3,6 +3,7 @@ import Foundation
 import AppKit
 import ApplicationServices
 import Darwin
+import UniformTypeIdentifiers
 
 struct ApplicationInfo: Sendable {
     let pid: Int32
@@ -43,6 +44,21 @@ struct ApplicationCatalogSnapshot: Sendable {
     }
     /// A bounded PNG for human recognition, separate from application authorization.
     static func icon(at path: String) -> String? {
+        var url = URL(fileURLWithPath: path)
+        while url.path != "/" && url.pathExtension != "app" { url.deleteLastPathComponent() }
+        let artworkPath = url.pathExtension == "app" ? url.path : path
+        // A vanished bundle or executable must read as unavailable rather than as a generic document.
+        guard FileManager.default.fileExists(atPath: artworkPath) else { return nil }
+        return encode(NSWorkspace.shared.icon(forFile: artworkPath))
+    }
+    /// Artwork for a live selection: the first candidate path that still exists, so a stale earlier path such as a moved bundle
+    /// does not hide a later one, otherwise the generic application icon.
+    static func icon(candidates: [String?]) -> String? {
+        candidates.lazy.compactMap { $0.flatMap(icon(at:)) }.first ?? genericIcon
+    }
+    /// The system's generic application bundle artwork, used when a live process has no readable on-disk bundle or executable.
+    static let genericIcon: String? = encode(NSWorkspace.shared.icon(for: .applicationBundle))
+    private static func encode(_ image: NSImage) -> String? {
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64,
                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
@@ -50,11 +66,7 @@ struct ApplicationCatalogSnapshot: Sendable {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = context
-        var url = URL(fileURLWithPath: path)
-        while url.path != "/" && url.pathExtension != "app" { url.deleteLastPathComponent() }
-        let iconPath = url.pathExtension == "app" ? url.path : path
-        NSWorkspace.shared.icon(forFile: iconPath).draw(in: NSRect(x: 0, y: 0, width: 64, height: 64),
-                                                   from: .zero, operation: .copy, fraction: 1)
+        image.draw(in: NSRect(x: 0, y: 0, width: 64, height: 64), from: .zero, operation: .copy, fraction: 1)
         return bitmap.representation(using: .png, properties: [:]).map { "data:image/png;base64," + $0.base64EncodedString() }
     }
     /// Only return to the previous app while the application that took focus still owns it.
@@ -76,6 +88,11 @@ struct ApplicationCatalogSnapshot: Sendable {
         if app.isHidden { app.unhide() }
     }
     static var animationDuration: Double { NSAnimationContext.current.duration }
+    /// The helper has no windows, so holding the foreground does not move any window or Space.
+    /// macOS grants this only with activateIgnoringOtherApps, which macOS 14 deprecates; the raw value avoids that warning.
+    static func activateHelper() -> Bool {
+        NSRunningApplication.current.activate(options: NSApplication.ActivationOptions(rawValue: 1 << 1))
+    }
     static func activateForShow(_ target: ProcessIdentity, whileUsing original: ProcessIdentity) throws {
         guard let pid = NativePlatform.frontPID(), pid == original.pid || pid == target.pid else { return }
         try activate(target)
@@ -165,6 +182,15 @@ enum NativePlatform {
     static func windows(allLayers: Bool = false) -> [WindowInfo] {
         let rows = windowRows().filter { allLayers || (($0[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0) == 0 }
         return windowInfo(rows, includeSpaces: !allLayers)
+    }
+    /// The topmost normal window on screen, of any application. An animator's panel takes the level of the window it
+    /// follows and sits directly above it, so the window list holds it; it is no application's front window.
+    static func frontWindow() -> WindowInfo? {
+        windows().first { $0.isOnScreen && !isAnimator($0.pid) }
+    }
+    /// Whether `pid` runs the animator that the `dsh-cua-animations` plugin starts, which it names `dsh-cua-animator`.
+    static func isAnimator(_ pid: Int32) -> Bool {
+        executablePath(pid).map { URL(fileURLWithPath: $0).lastPathComponent } == "dsh-cua-animator"
     }
     /// App observations include floating panels and menus, with the same Space metadata as normal windows.
     static func applicationWindows(_ pid: Int32) -> [WindowInfo] {

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /** Permission UI distinguishes missing privileges, uncertainty, and application consent. */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { CuaApplicationId, CuaApplicationState, CuaSystemPermissionState } from '../src/access-types.ts'
 import { afterEach, expect, it, vi } from 'vitest'
-import { PermissionPanel, PermissionSetup, PermissionToast, type PermissionProps } from '../src/client/PermissionPanel.tsx'
+import { PermissionPanel, PermissionSetup, PermissionToast, type PermissionPanelProps } from '../src/client/PermissionPanel.tsx'
 import type { PermissionView } from '../src/client/controller.ts'
 import { en, zh } from '../src/client/locales.ts'
 
@@ -22,19 +22,102 @@ function observe(value: CuaApplicationState & { system: CuaSystemPermissionState
 
 function fixture() {
   const state = createSnapshotStore<PermissionView>({
+    systemInput: { value: { blocked: true, writable: true }, busy: false, error: null },
+    previewAvailable: { value: false, busy: false, error: null },
     windowsProvider: { value: null, busy: false, error: null },
     system: { value: null, busy: true, error: null }, applications: { value: null, busy: true, error: null },
     icons: { value: null, busy: true, error: null }, busy: true, changing: false, toast: null,
   })
   const refresh = vi.fn()
-  const props = { useCuaPermissions: bindSnapshotSelector(state), t: makeTranslate(en),
+  const input = createSnapshotStore({ status: 'ready' as const, writable: true, value: { blockSystemInput: true, blockPreview: false },
+    base: {}, user: {}, revision: 0 })
+  const props = { useCuaPermissions: bindSnapshotSelector(state), useCuaInputPreference: bindSnapshotSelector(input), t: makeTranslate(en),
+    setSystemInputBlocked: vi.fn(async (_blocked: boolean) => true),
+    setPreviewBlocked: vi.fn(async (_blocked: boolean) => true),
     refresh, request: vi.fn(), openSettings: vi.fn(), revoke: vi.fn(),
     retryApproval: vi.fn(), dismissToast: vi.fn(),
-  } satisfies PermissionProps
-  return { state, props,
+  } satisfies PermissionPanelProps
+  return { state, props, input,
     publish(patch: Partial<PermissionView>) { act(() => { state.set({ ...state.getSnapshot(), ...patch }) }) },
   }
 }
+
+it('shows whether requests are allowed and saves the inverse block policy when toggled', async () => {
+  const f = fixture()
+  render(<PermissionPanel {...f.props} />)
+  const control = screen.getByRole('switch', { name: en.allowInputTitle })
+  expect(control.getAttribute('aria-checked')).toBe('false')
+  expect(screen.getByText(en.allowInputBody)).toBeTruthy()
+  const write = Promise.withResolvers<boolean>()
+  f.props.setSystemInputBlocked.mockReturnValueOnce(write.promise)
+  fireEvent.click(control)
+  expect(control.hasAttribute('disabled')).toBe(true)
+  await act(async () => { write.reject(new Error('read-only profile')); await Promise.allSettled([write.promise]) })
+  expect(screen.getByRole('alert').textContent).toContain('read-only profile')
+  f.props.setSystemInputBlocked.mockResolvedValueOnce(false)
+  fireEvent.click(control)
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain(en.inputNotSaved) })
+  expect(control.getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(control)
+  await waitFor(() => { expect(control.hasAttribute('disabled')).toBe(false) })
+  f.publish({ systemInput: { value: { blocked: false, writable: true }, busy: false, error: null } })
+  expect(control.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(control)
+  await waitFor(() => { expect(f.props.setSystemInputBlocked.mock.calls).toEqual([[false], [false], [false], [true]]) })
+  f.publish({ systemInput: { value: { blocked: null, writable: false }, busy: false, error: null } })
+  expect(screen.queryByRole('switch')).toBeNull()
+})
+
+it('offers retry when the input setting cannot be read and keeps a failed write visible', async () => {
+  const f = fixture()
+  f.publish({ systemInput: { value: null, busy: true, error: null } })
+  render(<PermissionPanel {...f.props} />)
+  expect(screen.getByRole('switch', { hidden: true }).hasAttribute('disabled')).toBe(true)
+  f.publish({ systemInput: { value: null, busy: false, error: 'offline' } })
+  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: en.retry }))
+  expect(f.props.refresh).toHaveBeenCalledTimes(2)
+  f.publish({ systemInput: { value: { blocked: true, writable: false }, busy: false, error: null } })
+  expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
+  f.publish({ systemInput: { value: { blocked: true, writable: true }, busy: false, error: null } })
+  f.props.setSystemInputBlocked.mockRejectedValueOnce('write refused')
+  fireEvent.click(screen.getByRole('switch'))
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('write refused') })
+})
+
+it('offers the preview switch below the input switch only while a loaded plugin displays previews', async () => {
+  const f = fixture()
+  render(<PermissionPanel {...f.props} />)
+  expect(screen.queryByRole('switch', { name: en.blockPreviewTitle })).toBeNull()
+  f.publish({ previewAvailable: { value: null, busy: true, error: null } })
+  expect(screen.getByRole('switch', { name: en.blockPreviewTitle, hidden: true }).hasAttribute('disabled')).toBe(true)
+  f.publish({ previewAvailable: { value: null, busy: false, error: 'offline' } })
+  expect(screen.queryByText(en.blockPreviewTitle)).toBeNull()
+  f.publish({ previewAvailable: { value: true, busy: false, error: null } })
+  const switches = screen.getAllByRole('switch')
+  expect(switches.map(control => control.getAttribute('aria-label'))).toEqual([en.allowInputTitle, en.blockPreviewTitle])
+  const control = switches[1]!
+  expect(control.getAttribute('aria-checked')).toBe('false')
+  expect(screen.getByText(en.blockPreviewBody)).toBeTruthy()
+  const write = Promise.withResolvers<boolean>()
+  f.props.setPreviewBlocked.mockReturnValueOnce(write.promise)
+  fireEvent.click(control)
+  expect(control.hasAttribute('disabled')).toBe(true)
+  expect(f.props.setPreviewBlocked).toHaveBeenCalledExactlyOnceWith(true)
+  await act(async () => { write.resolve(false); await write.promise })
+  expect(screen.getByRole('alert').textContent).toContain(en.inputNotSaved)
+  f.props.setPreviewBlocked.mockRejectedValueOnce(new Error('read-only profile'))
+  fireEvent.click(control)
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('read-only profile') })
+  fireEvent.click(control)
+  await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+  act(() => { f.input.set({ ...f.input.getSnapshot(), value: { blockSystemInput: true, blockPreview: true } }) })
+  expect(control.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(control)
+  await waitFor(() => { expect(f.props.setPreviewBlocked).toHaveBeenLastCalledWith(false) })
+  act(() => { f.input.set({ ...f.input.getSnapshot(), writable: false }) })
+  expect(control.hasAttribute('disabled')).toBe(true)
+  expect(f.props.setSystemInputBlocked).not.toHaveBeenCalled()
+})
 
 it('requests only a missing privilege and leaves OS attribution to the system prompt', () => {
   const f = fixture()
@@ -190,6 +273,34 @@ it('uses a Shell icon for a packaged application without an executable path', ()
   expect(screen.getByText('Notepad').closest('li')?.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,aWNvbg==')
 })
 
+it('separates pending artwork from vanished, failed, and pathless application entries', () => {
+  const f = fixture()
+  const withPath = { id: 'a'.repeat(64) as CuaApplicationId, name: 'Fixture', executablePath: '/fixture/app' }
+  const withoutPath = { id: 'b'.repeat(64) as CuaApplicationId, name: 'Pathless' }
+  render(<PermissionPanel {...f.props} />)
+  const iconState = (name: string) => screen.getByText(name).closest('li')?.querySelector('[data-cua-app-icon]')
+    ?.getAttribute('data-cua-app-icon')
+  f.publish({ ...observe({ ...value, allowedApps: [withPath, withoutPath] }), icons: { value: null, busy: true, error: null } })
+  expect(iconState('Fixture')).toBe('placeholder')
+  expect(iconState('Pathless')).toBe('unavailable')
+  // Artwork resolves per application, so the platform icon query supplies no entry for an installation that vanished.
+  f.publish({ ...f.state.getSnapshot(), icons: { value: {}, busy: false, error: null } })
+  expect(iconState('Fixture')).toBe('unavailable')
+  expect(iconState('Pathless')).toBe('unavailable')
+  // A refresh retains the previous map, so a grant added meanwhile stays pending until the icon query settles.
+  const added = { id: 'c'.repeat(64) as CuaApplicationId, name: 'Added', executablePath: '/fixture/added' }
+  f.publish({ ...observe({ ...value, allowedApps: [withPath, withoutPath, added] }), icons: { value: {}, busy: true, error: null } })
+  expect(iconState('Added')).toBe('placeholder')
+  expect(iconState('Pathless')).toBe('unavailable')
+  f.publish({ ...f.state.getSnapshot(), icons: { value: { '/fixture/app': 'data:image/png;base64,aWNvbg==' }, busy: false, error: null } })
+  expect(iconState('Fixture')).toBe('resolved')
+  expect(iconState('Added')).toBe('unavailable')
+  f.publish({ ...f.state.getSnapshot(), icons: { value: null, busy: true, error: 'icons unavailable' } })
+  expect(iconState('Fixture')).toBe('unavailable')
+  expect(iconState('Pathless')).toBe('unavailable')
+  expect(iconState('Added')).toBe('unavailable')
+})
+
 it.each<CuaSystemPermissionState>([value.system,
   { platform: 'windows', sessionLocked: false, captureAvailable: true, elevated: false, helper: {} },
 ])('shows the same application groups and actions on $platform', (system) => {
@@ -201,8 +312,8 @@ it.each<CuaSystemPermissionState>([value.system,
   const applications = within(screen.getByRole('region', { name: en.applicationsTitle }))
   expect(applications.getAllByRole('heading').map(heading => heading.textContent))
     .toEqual([en.applicationsTitle, en.allowedApps, en.blockedApps])
-  fireEvent.click(applications.getByRole('button', { name: en.revoke }))
-  fireEvent.click(applications.getByRole('button', { name: en.retryApproval }))
+  fireEvent.click(within(applications.getByText(allowed.name).closest('li')!).getByRole('button', { name: en.revoke }))
+  fireEvent.click(within(applications.getByText(blocked.name).closest('li')!).getByRole('button', { name: en.retryApproval }))
   expect(f.props.revoke).toHaveBeenCalledWith(allowed.id)
   expect(f.props.retryApproval).toHaveBeenCalledWith(blocked.id)
   expect(screen.queryByText(en.noApps)).toBeNull()
@@ -407,6 +518,39 @@ it.each([en, zh])('highlights the experimental notice and keeps the PTC recommen
   const heading = screen.getByRole('heading', { name: dictionary.title })
   expect(note.compareDocumentPosition(ptc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(ptc.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('lets a Windows user allow system input requests without macOS permission controls', async () => {
+  const f = fixture()
+  f.publish({ system: { value: { platform: 'windows', sessionLocked: false, captureAvailable: true,
+    elevated: false, helper: {} }, error: null, busy: false } })
+  render(<PermissionPanel {...f.props} />)
+  const toggle = screen.getByRole('switch', { name: en.allowInputTitle })
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(toggle)
+  await waitFor(() => { expect(f.props.setSystemInputBlocked).toHaveBeenCalledExactlyOnceWith(false) })
+  f.publish({ systemInput: { value: { blocked: false, writable: true }, error: null, busy: false } })
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(toggle)
+  await waitFor(() => { expect(f.props.setSystemInputBlocked).toHaveBeenLastCalledWith(true) })
+  expect(screen.queryByRole('group', { name: en.accessibility })).toBeNull()
+})
+
+it('keeps the Windows preferences in one card and removes the card when neither applies', () => {
+  const f = fixture()
+  f.publish({ system: { value: { platform: 'windows', sessionLocked: false, captureAvailable: true,
+    elevated: false, helper: {} }, error: null, busy: false },
+  previewAvailable: { value: true, busy: false, error: null } })
+  render(<PermissionPanel {...f.props} />)
+  const input = screen.getByRole('switch', { name: en.allowInputTitle })
+  const preview = screen.getByRole('switch', { name: en.blockPreviewTitle })
+  expect(input.parentElement!.parentElement!.parentElement).toBe(preview.parentElement!.parentElement!.parentElement)
+  f.publish({ systemInput: { value: { blocked: null, writable: false }, busy: false, error: null } })
+  expect(screen.getAllByRole('switch')).toEqual([preview])
+  const card = preview.parentElement!.parentElement!.parentElement!
+  f.publish({ previewAvailable: { value: false, busy: false, error: null } })
+  expect(screen.queryByRole('switch')).toBeNull()
+  expect(card.isConnected).toBe(false)
 })
 
 it.each([true, false, null] as const)('omits system permissions on Windows and places warnings above the experimental notice for lock=%s', (sessionLocked) => {
