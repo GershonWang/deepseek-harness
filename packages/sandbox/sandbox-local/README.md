@@ -78,7 +78,7 @@ Selection is by platform first, probes second: each platform has a runner chain 
 
 The bwrap profile comes from [`dsh-util-bwrap`](../../util/bwrap/README.md): a read-only host root, a fresh `/dev`, and `/proc` from a private PID namespace, plus an ephemeral `/tmp` and writable binds for the workspace and each explicit extra root under `workspace-write`.
 
-The `@deepseek-ai/node-addon-system/landlock-run` API supplies the platform launcher, functional probe, and grant vocabulary; this provider maps mode to grants and re-points the resolved launcher at its `app.asar.unpacked` sibling when a packaged application provides one — Electron rewrites archive reads, not spawn targets — while keeping path resolution and probe parsing with the versioned binary.
+The `@deepseek-ai/node-addon-system/landlock-run` API supplies the platform launcher, functional probe, and grant vocabulary, including resolving a packaged application's launcher to its `app.asar.unpacked` sibling; this provider maps mode to grants and keeps path resolution and probe parsing with the versioned binary.
 
 The Seatbelt profile is allow-default with `(deny file-write*)` plus write allow-lists derived from the shared `writableRoots` helper, so exactly the mode's promised file effects are governed; every root is canonicalized because Seatbelt matches resolved paths (`/tmp` IS `/private/tmp`).
 
