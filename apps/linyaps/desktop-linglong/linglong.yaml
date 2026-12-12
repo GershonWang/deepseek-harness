@@ -2,6 +2,9 @@ version: "1"
 package:
   id: com.deepseek.dsh-desktop
   name: deepseek-harness-desktop
+  # 版本必须高于此前 Go + Wails 薄壳版发布的 0.1.7.2：玲珑按版本号判定升级，
+  # 低于已安装版本的包会被当作版本倒退拒绝。本版取代薄壳版，沿用同一个应用 ID，
+  # 用户的桌面图标、启动器登记与数据目录因此保持不变。
   version: 0.2.2.3
   description: |
     DeepSeek Harness 桌面客户端（Electron）。
@@ -10,7 +13,15 @@ package:
 base: org.deepin.base/25.2.2
 buildext:
   apt:
+    # 说明：这里的 depends 在 build 段之后才装进容器，且 /usr 不随 layer 导出
+    # （薄壳版在 webkit 上实测过同一现象）。因此下面这些库只保证**构建期**可解析，
+    # 运行期依赖基础层 org.deepin.base 提供；实测若缺库，需按薄壳版 webkit 的做法
+    # 用 apt-get download + dpkg-deb -x 显式搬进 ${PREFIX}。
+    #
+    # 交付情况由同目录的 verify-merged-deps.sh 在合并产物树上逐个断言；新增依赖
+    # 必须同时在那个脚本的规则表里认领，否则校验直接失败。
     depends:
+      # --- Chromium 运行库（Electron 自带 Chromium，与薄壳版的 WebKit 无关）---
       - libgtk-3-0
       - libnss3
       - libgbm1
@@ -26,7 +37,13 @@ buildext:
       - libpango-1.0-0
       - libcairo2
       - libxshmfence1
+      # --- 通用工具链 ---
+      # 容器内没有 git，而 harness 自己就要用它：workspace-changes 用 git 算工作区
+      # 变更，worktree 插件的 gitCommand 也指向它。随包合并进 ${PREFIX}/bin（容器
+      # PATH 首位），模型与 harness 都能直接调用。
       - git
+      # 带 LFS 配置的仓库在 checkout/push 时由 post-checkout/pre-push 钩子调用
+      # git-lfs；不随包则钩子报错、推送需 --no-verify 绕过，等于大文件没被正确上传。
       - git-lfs
       - python3
       - curl
@@ -34,10 +51,24 @@ buildext:
       - unzip
       - zip
       - jq
-      - xxd
-      - ca-certificates
+      - xxd   # 独立二进制包；beige/noble 的 vim-common 已不含 xxd
+      - ca-certificates   # git/https/python 校验
+      # 打开外部链接需要真实的 xdg-open：基础运行时的 /usr/bin/xdg-open 只是个
+      # systemd-run 转发壳（实测递归失败，打不开任何东西）。Electron 的
+      # shell.openExternal 走同一个入口，不替换则外链与登录页都打不开。合并后
+      # ${PREFIX}/bin 在容器 PATH 首位，盖过该壳。
       - xdg-utils
+      # 粘贴图片：Electron 的 clipboardImageRead 读的是 Wayland 剪贴板，实测
+      # XWayland 不把 Wayland 侧的 image/png 暴露成 X11 selection。缺 wl-paste
+      # 时截图粘贴静默失效。
       - wl-clipboard
+# 组装式构建：重工具链（pnpm/tsc/tsdown/electron-builder/Electron 下载）全部在宿主机跑，
+# 先在仓库根运行 sh apps/linyaps/desktop-linglong/prepare-offline.sh 生成 stage/ 产物，
+# 本段只在容器内复制组装。
+#
+# 与薄壳版的关键差异：Electron Desktop 自带 Electron 运行时与 dsh 树
+# （resources/app.asar/dsh），因此本包**不再随包 Node 与 harness 树**——那是薄壳版
+# 体积的主要来源，Electron 版不需要第二份。
 build: |-
   STAGE=/project/apps/linyaps/desktop-linglong/stage
   if [ ! -d "$STAGE" ]; then
