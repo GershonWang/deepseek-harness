@@ -6,3 +6,6 @@ desktop-launcher/.preview-cache/
 desktop-launcher/linglong/linglong/
 desktop-launcher/linglong/stage/
 desktop-linglong/stage/
+# ll-builder 的构建工作区（entry.sh、overlay、output、cache）：由 build 段生成，
+# 在清单所在目录直接运行 ll-builder 时会落在同级 linglong/ 下。
+desktop-linglong/linglong/
