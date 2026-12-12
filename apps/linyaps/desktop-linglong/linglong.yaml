@@ -79,18 +79,27 @@ build: |-
   mkdir -p ${PREFIX}/bin ${PREFIX}/electron
   cp -a "$STAGE/." ${PREFIX}/electron/
 
-  # Electron 主程序名由 electron-builder 依 productName/name 生成（上游改名时不该
-  # 连带改这里）：在暂存目录顶层找唯一的可执行 ELF，排除 chrome-sandbox（它需要
-  # setuid，而玲珑禁止提权，用不了）与共享库。
+  # 主程序名由 electron-builder 的 executableName/productName 决定（上游改过两次：
+  # @deepseek-aidsh-desktop → deepseek-harness），因此不在这里硬编码。Electron 发行
+  # 目录顶层的可执行文件因此只有三类：主程序、需要 setuid（玲珑禁止提权）的
+  # chrome-sandbox、只做崩溃转储的 chrome_crashpad_handler，其余是共享库与数据文件。
+  #
+  # 排除这三类后必须恰好剩一个候选：0.2.2.5 就是因为漏排 crashpad handler、又「扫到
+  # 第一个就 break」，把启动包装指到了 chrome_crashpad_handler 上，实测启动直接报
+  # unrecognized option '--no-sandbox' 退出。多候选同样说明布局已变，直接失败而不是
+  # 静默挑一个。
   MAIN_EXE=
   for candidate in "$STAGE"/*; do
     [ -f "$candidate" ] || continue
     [ -x "$candidate" ] || continue
     case "$candidate" in
-      */chrome-sandbox|*.so|*.so.*) continue ;;
+      */chrome-sandbox|*/chrome_crashpad_handler|*.so|*.so.*) continue ;;
     esac
+    if [ -n "$MAIN_EXE" ]; then
+      echo "暂存目录顶层有多个候选主程序：$MAIN_EXE 与 $(basename "$candidate")；Electron 布局已变，请核对" >&2
+      exit 1
+    fi
     MAIN_EXE=$(basename "$candidate")
-    break
   done
   if [ -z "$MAIN_EXE" ]; then
     echo "未在暂存目录找到 Electron 主程序" >&2
@@ -165,18 +174,27 @@ builder_ui:
       mkdir -p ${PREFIX}/bin ${PREFIX}/electron
       cp -a "$STAGE/." ${PREFIX}/electron/
 
-      # Electron 主程序名由 electron-builder 依 productName/name 生成（上游改名时不该
-      # 连带改这里）：在暂存目录顶层找唯一的可执行 ELF，排除 chrome-sandbox（它需要
-      # setuid，而玲珑禁止提权，用不了）与共享库。
+      # 主程序名由 electron-builder 的 executableName/productName 决定（上游改过两次：
+      # @deepseek-aidsh-desktop → deepseek-harness），因此不在这里硬编码。Electron 发行
+      # 目录顶层的可执行文件因此只有三类：主程序、需要 setuid（玲珑禁止提权）的
+      # chrome-sandbox、只做崩溃转储的 chrome_crashpad_handler，其余是共享库与数据文件。
+      #
+      # 排除这三类后必须恰好剩一个候选：0.2.2.5 就是因为漏排 crashpad handler、又「扫到
+      # 第一个就 break」，把启动包装指到了 chrome_crashpad_handler 上，实测启动直接报
+      # unrecognized option '--no-sandbox' 退出。多候选同样说明布局已变，直接失败而不是
+      # 静默挑一个。
       MAIN_EXE=
       for candidate in "$STAGE"/*; do
         [ -f "$candidate" ] || continue
         [ -x "$candidate" ] || continue
         case "$candidate" in
-          */chrome-sandbox|*.so|*.so.*) continue ;;
+          */chrome-sandbox|*/chrome_crashpad_handler|*.so|*.so.*) continue ;;
         esac
+        if [ -n "$MAIN_EXE" ]; then
+          echo "暂存目录顶层有多个候选主程序：$MAIN_EXE 与 $(basename "$candidate")；Electron 布局已变，请核对" >&2
+          exit 1
+        fi
         MAIN_EXE=$(basename "$candidate")
-        break
       done
       if [ -z "$MAIN_EXE" ]; then
         echo "未在暂存目录找到 Electron 主程序" >&2
