@@ -48,6 +48,8 @@ export const remoteDefaultResponses: RemoteTable = {
     'account/getNotifications': ok(null),
     'account/getNotificationContent': ok(null),
     'account/reportNotificationEvent': ok(true),
+    // cua reads which native Computer Use providers the Host enabled, on every Host and connection.
+    'pluginInventory/list': ok({ entries: [] }),
   },
   // Stream endpoints the roster opens later than boot; declared so a spec that forgets the script gets a stream miss.
   streams: [
@@ -55,6 +57,8 @@ export const remoteDefaultResponses: RemoteTable = {
     'session/follow',
   ],
   stream: {
+    // Product analytics observes the Host policy at boot. Tests opt into reporting explicitly.
+    'productAnalytics/watchPolicy': openStream([false]),
     // Device Hub keeps each authenticated page present until its transport closes.
     'deviceHub/presence': openStream([{ hostId: '5964e2cf-4718-499e-ba65-ca4bfba61c33', recognition: null }]),
     'sessionStatus/follow': openStream([{ type: 'baseline', items: [] }]),

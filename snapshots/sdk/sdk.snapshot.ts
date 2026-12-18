@@ -822,6 +822,7 @@ function authoredPatches(scenario: CorpusScenario, replaying: boolean): string[]
     join(base.dir, 'cordis.yml'),
     ...owner === base && !replaying ? [] : [join(owner.dir, replaying ? 'cordis.snapshot.yml' : 'cordis.yml')],
     join(base.dir, 'model.cordis.yml'),
+    join(import.meta.dirname, 'headless-prompt.patch.yml'),
   ]
 }
 
@@ -1140,7 +1141,7 @@ async function runScenario(scenario: CorpusScenario): Promise<{
       ? records(await readFile(join(dshHome, assertions.modelRequestsFile), 'utf8'))
       : []
     if (scenario.name === 'cua-run-code') {
-      const expected = new URL('../../packages/experimental/app-cast/tests/expected/cua-run-code-window.json', import.meta.url)
+      const expected = new URL('../../packages/computer-use/app-cast/tests/expected/cua-run-code-window.json', import.meta.url)
       expect(JSON.parse(await readFile(join(dshHome, 'window-target.json'), 'utf8')))
         .toEqual(JSON.parse(await readFile(expected, 'utf8')))
     }

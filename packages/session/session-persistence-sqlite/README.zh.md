@@ -42,7 +42,7 @@ kind: "package-reference"
         root: !!js dshHomePath('sessions')
 ```
 
-fork 创建先排空本进程中的父写者，再在一个事务内引用已持久化的父前缀，并把 `endSeq` 之后的事件写入新的 Segment。读取打开与 fork 创建会等待本进程中正在关闭的父会话排空；排空或 flush 失败会停止创建。父会话后续写入仍属于父历史。前缀超过父会话已持久化事件数量时会拒绝创建；事务失败会回滚子会话并释放其写租约。若提交后路由发布失败，错误会说明历史仍已存储，可以重新打开 Session。
+fork 创建先排空本进程中的父写者，再在一个事务内引用已持久化的父前缀，并把 continuation（子会话从 `endSeq` 起的事件）写入新的 Segment。读取打开与 fork 创建会等待本进程中正在关闭的父会话排空；排空或 flush 失败会停止创建。父会话后续写入仍属于父历史。前缀超过父会话已持久化事件数量时会拒绝创建；事务失败会回滚子会话并释放其写租约。若提交后路由发布失败，错误会说明历史仍已存储，可以重新打开 Session。
 
 数据库位于 `<root>/.segments/sessions.sqlite`。应用调用方继续使用 `ctx.sessionPersistence` 及其 Session 句柄。
 
@@ -102,7 +102,7 @@ SELECT seq, data ->> 'model' FROM session_events WHERE session_id = ? AND type =
 
 归档会在 `sessions.sqlite` 内释放空闲页供后续写入直接复用，但数据库文件本身不会缩小。如需把未用页归还给文件系统，请停止所有使用该存储根目录的 DSH 进程，并在磁盘有余量重写数据库时运行 `sqlite3 <root>/.segments/sessions.sqlite 'VACUUM;'`；该操作不会改动冷归档。
 
-提供者内部同时实现了基于独立线程的 `compactStorage()` 方法（执行 `VACUUM` 与 `PRAGMA wal_checkpoint(TRUNCATE)`，期间本地写入排队等待），不暴露在 `ctx.sessionPersistence` 上；取舍原因见[冷存储决策记录](../../../.agents/notes/implemented/architecture/2026-11-26-sqlite-cold-sessions.zh.md)。
+提供者内部同时实现了基于独立线程的 `compactStorage()` 方法（执行 `VACUUM` 与 `PRAGMA wal_checkpoint(TRUNCATE)`，期间本地写入排队等待），不暴露在 `ctx.sessionPersistence` 上。
 
 ### 持久化与关闭
 
@@ -195,7 +195,7 @@ SQLite 保存 Session 元数据、前驱关联的 Segment 元数据和事件。`
 - 进程中断留下的无引用归档不会自动清理。
 - 在线空间整理（`compactStorage()`）属于本提供者内部方法，不在 `SessionPersistence` 公共服务接口上，因为其他持久化后端不需要 `VACUUM` 式空间回收，且没有外部触发入口调用它。
 - `data` 较大的事件会让其最后一页留有未用空间：4 KiB 页时为存储的 12.8%，16 KiB 页降到 12.2%。
-- 因为逐个压缩事件，存储比帧布局大。在 24.3 万事件的语料上实测为 294.3 MB，帧布局为 186.7 MB；把同样的事件按 64 个一组重新压缩得到 183.8 MB。共享压缩上下文因此能补回全部差额，但一次单事件读取需要解码整个分组：对活跃 Session 的点读慢 19 倍。行布局保留了这些读取的速度，具体数字见[决策记录](../../../.agents/notes/implemented/architecture/2026-11-25-sqlite-event-rows-and-derived-tables.zh.md)。
+- 因为逐个压缩事件，存储比帧布局大。在 24.3 万事件的语料上实测为 294.3 MB，帧布局为 186.7 MB；把同样的事件按 64 个一组重新压缩得到 183.8 MB。共享压缩上下文因此能补回全部差额，但一次单事件读取需要解码整个分组：对活跃 Session 的点读慢 19 倍。行布局保留了这些读取的速度。
 
 <a id="dev-note"></a>
 ### 开发备注
