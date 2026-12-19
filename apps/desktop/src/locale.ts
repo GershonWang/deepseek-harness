@@ -269,6 +269,15 @@ export const en = {
   migrationImport: 'Import selected',
   migrationLegacyLabel: 'Web version',
   migrationDesktopLabel: 'Current Desktop version',
+  attentionApproval: 'An operation needs your approval.',
+  attentionAskUser: 'A question is waiting for your answer.',
+  attentionReminder: 'You have a reminder.',
+  attentionMessage: 'You have a new message.',
+  attentionJobDone: 'A background job has finished.',
+  attentionGoalDone: 'A goal has been completed.',
+  attentionTeamDone: 'A team task has been completed.',
+  attentionReport: 'A timed report is ready.',
+  attentionSessionDone: 'A session has finished.',
 } as const
 
 /** Every Desktop locale supplies the complete English key set. */
@@ -543,6 +552,15 @@ export const zh = {
   migrationImport: '导入所选内容',
   migrationLegacyLabel: '旧 Web 版',
   migrationDesktopLabel: '当前桌面版',
+  attentionApproval: '需要你批准一次操作',
+  attentionAskUser: '有一个问题等你回答',
+  attentionReminder: '有一个提醒',
+  attentionMessage: '收到新消息',
+  attentionJobDone: '后台任务已完成',
+  attentionGoalDone: '目标已完成',
+  attentionTeamDone: '团队任务已完成',
+  attentionReport: '定时报告已生成',
+  attentionSessionDone: '会话已完成',
 } as const satisfies DesktopMessages
 
 /** Japanese copy, checked against the English keys. */
@@ -815,6 +833,15 @@ export const ja = {
   migrationImport: '選択した項目を読み込む',
   migrationLegacyLabel: 'Web 版',
   migrationDesktopLabel: '現在のデスクトップ版',
+  attentionApproval: '操作の承認が必要です。',
+  attentionAskUser: '回答待ちの質問があります。',
+  attentionReminder: 'リマインダーがあります。',
+  attentionMessage: '新しいメッセージを受信しました。',
+  attentionJobDone: 'バックグラウンドジョブが完了しました。',
+  attentionGoalDone: '目標が完了しました。',
+  attentionTeamDone: 'チームタスクが完了しました。',
+  attentionReport: '定期レポートが作成されました。',
+  attentionSessionDone: 'セッションが終了しました。',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -1087,6 +1114,15 @@ export const es = {
   migrationImport: 'Importar la selección',
   migrationLegacyLabel: 'Versión Web',
   migrationDesktopLabel: 'Versión Desktop actual',
+  attentionApproval: 'Hay una operación que necesita tu aprobación.',
+  attentionAskUser: 'Hay una pregunta esperando tu respuesta.',
+  attentionReminder: 'Tienes un recordatorio.',
+  attentionMessage: 'Has recibido un mensaje nuevo.',
+  attentionJobDone: 'Ha finalizado una tarea en segundo plano.',
+  attentionGoalDone: 'Se ha completado un objetivo.',
+  attentionTeamDone: 'Se ha completado una tarea del equipo.',
+  attentionReport: 'Hay un informe periódico listo.',
+  attentionSessionDone: 'Ha finalizado una sesión.',
 } satisfies DesktopMessages
 
 /** French dictionary, checked against the English keys. */
@@ -1359,6 +1395,15 @@ export const fr = {
   migrationImport: 'Importer la sélection',
   migrationLegacyLabel: 'Version Web',
   migrationDesktopLabel: 'Version Desktop actuelle',
+  attentionApproval: 'Une opération attend votre approbation.',
+  attentionAskUser: 'Une question attend votre réponse.',
+  attentionReminder: 'Vous avez un rappel.',
+  attentionMessage: 'Vous avez reçu un nouveau message.',
+  attentionJobDone: 'Une tâche en arrière-plan est terminée.',
+  attentionGoalDone: 'Un objectif est terminé.',
+  attentionTeamDone: 'Une tâche d’équipe est terminée.',
+  attentionReport: 'Un rapport périodique est prêt.',
+  attentionSessionDone: 'Une session est terminée.',
 } satisfies DesktopMessages
 
 /** German dictionary, checked against the English keys. */
@@ -1631,6 +1676,15 @@ export const de = {
   migrationImport: 'Auswahl importieren',
   migrationLegacyLabel: 'Web-Version',
   migrationDesktopLabel: 'Aktuelle Desktop-Version',
+  attentionApproval: 'Eine Operation wartet auf Ihre Freigabe.',
+  attentionAskUser: 'Eine Frage wartet auf Ihre Antwort.',
+  attentionReminder: 'Sie haben eine Erinnerung.',
+  attentionMessage: 'Sie haben eine neue Nachricht erhalten.',
+  attentionJobDone: 'Ein Hintergrundauftrag ist abgeschlossen.',
+  attentionGoalDone: 'Ein Ziel ist abgeschlossen.',
+  attentionTeamDone: 'Eine Team-Aufgabe ist abgeschlossen.',
+  attentionReport: 'Ein periodischer Bericht ist bereit.',
+  attentionSessionDone: 'Eine Sitzung ist beendet.',
 } satisfies DesktopMessages
 
 /** Russian dictionary, checked against the English keys. */
@@ -1903,6 +1957,15 @@ export const ru = {
   migrationImport: 'Импортировать выбранное',
   migrationLegacyLabel: 'Веб-версия',
   migrationDesktopLabel: 'Текущая настольная версия',
+  attentionApproval: 'Одна операция ожидает вашего подтверждения.',
+  attentionAskUser: 'Один вопрос ожидает вашего ответа.',
+  attentionReminder: 'У вас есть напоминание.',
+  attentionMessage: 'Вы получили новое сообщение.',
+  attentionJobDone: 'Фоновая задача завершена.',
+  attentionGoalDone: 'Цель завершена.',
+  attentionTeamDone: 'Задача команды завершена.',
+  attentionReport: 'Периодический отчёт готов.',
+  attentionSessionDone: 'Сессия завершена.',
 } satisfies DesktopMessages
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -2175,6 +2238,15 @@ export const pt = {
   migrationImport: 'Importar selecionados',
   migrationLegacyLabel: 'Versão Web',
   migrationDesktopLabel: 'Versão Desktop atual',
+  attentionApproval: 'Há uma operação que precisa da sua aprovação.',
+  attentionAskUser: 'Há uma pergunta aguardando a sua resposta.',
+  attentionReminder: 'Você tem um lembrete.',
+  attentionMessage: 'Você recebeu uma nova mensagem.',
+  attentionJobDone: 'Uma tarefa em segundo plano foi concluída.',
+  attentionGoalDone: 'Uma meta foi concluída.',
+  attentionTeamDone: 'Uma tarefa da equipe foi concluída.',
+  attentionReport: 'Um relatório periódico está pronto.',
+  attentionSessionDone: 'Uma sessão foi concluída.',
 } satisfies DesktopMessages
 
 const dictionaries = { en, zh, ja, es, fr, de, ru, pt }

@@ -44,6 +44,40 @@ export interface DesktopUpdateView {
 /** Shell-owned channel choices exposed through the isolated preload. */
 export type DesktopUpdateChannel = 'nightly' | 'stable' | 'develop'
 
+/** Categories of desktop attention reminders, each with its own switch. */
+export type DesktopAttentionKey = 'approval' | 'askUser' | 'reminder' | 'message'
+  | 'jobDone' | 'goalDone' | 'teamDone' | 'report' | 'sessionDone'
+
+/** Resolved reminder switches; an absent category reads as enabled. */
+export interface DesktopAttentionPreferences {
+  readonly approval: boolean
+  readonly askUser: boolean
+  readonly reminder: boolean
+  readonly message: boolean
+  readonly jobDone: boolean
+  readonly goalDone: boolean
+  readonly teamDone: boolean
+  readonly report: boolean
+  readonly sessionDone: boolean
+}
+
+/** Per-event reminder switches exposed through the isolated preload. */
+export interface DesktopAttentionBridge {
+  /** @returns The shell's current switches, read from memory rather than disk. */
+  get(): Promise<DesktopAttentionPreferences>
+  /**
+   * @param key - Category to change.
+   * @param enabled - New switch value.
+   * @returns All switches after the change has been persisted; rejects when persistence fails.
+   */
+  set(key: DesktopAttentionKey, enabled: boolean): Promise<DesktopAttentionPreferences>
+  /**
+   * @param listener - Receives switches changed from any Desktop window.
+   * @returns Removes this window's subscription.
+   */
+  subscribe(listener: (preferences: DesktopAttentionPreferences) => void): () => void
+}
+
 /** Current runtime selection and application status; failure never implies a successful switch. */
 export interface DesktopChannelState {
   readonly channel: DesktopUpdateChannel | null

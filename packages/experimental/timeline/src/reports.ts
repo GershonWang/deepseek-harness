@@ -11,6 +11,7 @@ import type { OwnsAgent } from './delegation.ts'
 import type { TimelineStorage } from './storage.ts'
 import { fixedText, MINUTE_MS } from './policy.ts'
 import { summarizeReport } from './summary.ts'
+import { sendDesktopAttention } from './desktop-attention.ts'
 import { activeRanges, mergeRanges, reportPeriods, reportRanges } from './periods.ts'
 
 type Outcome = { ok: true } | { ok: false; message: string }
@@ -218,6 +219,7 @@ export function installReports(ctx: Context, config: Config, storage: TimelineSt
       }
     })
     await flush(entry)
+    sendDesktopAttention('report')
   }
   const check = async (entry: Work, signal: AbortSignal): Promise<Outcome> => {
     let id = reportId.parse(newId('report'))

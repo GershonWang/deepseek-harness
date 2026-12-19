@@ -35,6 +35,7 @@ import { catalogNames, establishCatalogChild, establishExternalCatalogChild } fr
 import { SubagentError } from './error.ts'
 import { requireInitialModel, restorationOptions } from './model-selection.ts'
 import type { LifecycleEmitter } from './lifecycle.ts'
+import { sendDesktopAttention } from './desktop-attention.ts'
 import { ROOT_AGENT_NAME, SiblingNameReservations, agentAddress, joinAgentPath, parentAgentPath } from './names.ts'
 import type { SiblingNameReservation } from './names.ts'
 import type { SubagentCatalogEntry, SubagentIdentityProjection } from './projection-types.ts'
@@ -1308,6 +1309,7 @@ export class SubagentManager {
     // The sole end publication follows resource release and parent notification,
     // before result delivery.
     if (!activation.maintenance) {
+      sendDesktopAttention('message')
       this.host.emitLifecycle('subagent/end', {
         ...this.runInfo(activation),
         stopReason: terminal.stopReason,

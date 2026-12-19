@@ -36,10 +36,19 @@ import { compareGroupOrder } from './group-order.ts'
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
-import type { DesktopUpdateBridge } from '../types.ts'
+import type { DesktopAttentionBridge, DesktopAttentionKey, DesktopUpdateBridge } from '../types.ts'
+
+/** Shell bridges exposed on the isolated preload global. */
+interface DesktopCarrier {
+  protocolVersion: number
+  updates?: DesktopUpdateBridge
+  attention?: DesktopAttentionBridge
+}
 import { DesktopChannelSource, type DesktopChannelSnapshot } from './desktop-channel-source.ts'
 import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
+import { DesktopAttentionSource } from './desktop-attention-source.ts'
+import { DesktopAttentionRow, type DesktopAttentionRowInjected } from './DesktopAttentionRow.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { GeneralSection, type GeneralSectionInjected } from './GeneralSection.tsx'
 import { SettingsSectionView } from './SettingsSectionView.tsx'
@@ -119,7 +128,7 @@ export function apply(ctx: ClientContext): void {
   }, CurrentVersionRow))
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-settings-general: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
-  const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
+  const carrier = (globalThis as typeof globalThis & { dshDesktop?: DesktopCarrier }).dshDesktop
   const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
   ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
   const channelBridge = carrier?.protocolVersion === 1 ? carrier.updates?.channels : undefined
@@ -136,6 +145,28 @@ export function apply(ctx: ClientContext): void {
       inject: () => ({ hooks: { channel: desktopChannel.store },
         dismiss: (sequence: number) => { desktopChannel.dismissNotice(sequence) }, openConfiguration: () => { desktopUpdate.open() } }),
     }, DesktopChannelToast))
+  }
+  const attentionBridge = carrier?.protocolVersion === 1 ? carrier.attention : undefined
+  if (attentionBridge !== undefined) {
+    const attention = new DesktopAttentionSource(attentionBridge)
+    ctx.effect(() => () => { attention.dispose() }, 'ui-settings-general: desktop attention')
+    const categories: readonly DesktopAttentionKey[] = [
+      'approval', 'askUser', 'reminder', 'message',
+      'jobDone', 'goalDone', 'teamDone', 'report', 'sessionDone',
+    ]
+    for (const [index, category] of categories.entries()) {
+      ctx.slots.inject('settings.general.group.notifications.item', () => ctx.slots.register({
+        name: 'settings.general.group.notifications.item',
+        id: `desktop-attention-${category}`,
+        order: 10 + index * 10,
+        locale: NS,
+        inject: (): DesktopAttentionRowInjected => ({
+          hooks: { attention: attention.store },
+          category,
+          set: (key, enabled) => attention.set(key, enabled),
+        }),
+      }, DesktopAttentionRow))
+    }
   }
 
   ctx.slots.inject('sidebar.toggle.badge', () => ctx.slots.register({

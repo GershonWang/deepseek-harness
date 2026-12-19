@@ -2,7 +2,7 @@
 
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
-import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type { DesktopAttentionKey, DesktopAttentionPreferences, DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update-settings.ts'
 import { DesktopSettingsFile, isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
@@ -50,6 +50,7 @@ import { bridgeDdeTheme } from './dde-appearance.ts'
 import { applyGitEnvironment, packagedAppRoot, resolveGitEnvironment } from './git-environment.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
+import { createAttentionChannel } from './attention-events.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
@@ -541,10 +542,18 @@ async function offerProfileMigration(
   }
 }
 
+/** Only the declared attention categories may be toggled over IPC. */
+function isDesktopAttentionKey(value: unknown): value is DesktopAttentionKey {
+  return value === 'approval' || value === 'askUser' || value === 'reminder' || value === 'message'
+    || value === 'jobDone' || value === 'goalDone' || value === 'teamDone' || value === 'report' || value === 'sessionDone'
+}
+
 async function main(): Promise<void> {
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
   // 主窗口几何与更新偏好共用 desktop/settings.json；写入点只有关闭与退出两处。
   const windowSettings = new DesktopSettingsFile(app.getPath('userData'))
+  /** 四类提醒开关的实时值；UI 保存后在这里更新，通知频道每次事件都读取它。 */
+  let currentAttention: DesktopAttentionPreferences = desktopSettings.attention
   // 启动时读到的几何。窗口被销毁后重建（单实例激活、Dock 唤起）时用它恢复，
   // 每次采样都会更新，所以重建拿到的是最近一次用户摆放的尺寸而不是启动快照。
   let lastWindowState = desktopSettings.window
@@ -753,7 +762,11 @@ async function main(): Promise<void> {
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
-      channels: [textures.channel],
+      channels: [textures.channel, createAttentionChannel({
+        getAttention: () => currentAttention,
+        messages: () => currentDesktopLocale().messages,
+        focus: () => { focusPrimaryWindow() },
+      })],
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
         onFailure(error)
@@ -1238,6 +1251,32 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.updatesStatus, (event) => {
     assertProductSender(event)
     return updatePresentation(updates.state)
+  })
+  const publishAttention = (preferences: DesktopAttentionPreferences): void => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send(DESKTOP_IPC.attentionChanged, preferences)
+    }
+  }
+  ipcMain.handle(DESKTOP_IPC.attentionGet, (event) => {
+    assertProductSender(event)
+    return currentAttention
+  })
+  ipcMain.handle(DESKTOP_IPC.attentionSet, async (event, key: unknown, enabled: unknown) => {
+    assertProductSender(event)
+    if (!isDesktopAttentionKey(key) || typeof enabled !== 'boolean') throw new Error('desktop attention: unsupported switch')
+    const previous = currentAttention
+    const next: DesktopAttentionPreferences = { ...previous, [key]: enabled }
+    // 先更新内存，通知频道在下一次事件立即读到新值；持久化失败再整体回滚。
+    currentAttention = next
+    try {
+      await windowSettings.saveAttention(next)
+    } catch (error) {
+      currentAttention = previous
+      throw error
+    }
+    // 确认落盘后才向各窗口发布新值，失败不产生半提交状态。
+    publishAttention(next)
+    return next
   })
   ipcMain.handle(DESKTOP_IPC.deviceInfo, (event) => {
     assertProductSender(event)

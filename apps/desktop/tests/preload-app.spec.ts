@@ -3,7 +3,6 @@ import type { DesktopFileDrag, FileDragHandle, FileDragRequestId } from '@deepse
 import { JSDOM } from 'jsdom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installMandatoryUpdateOverlay } from '../src/preload-mandatory-overlay.ts'
-import { syncWindowsAppearance } from '../src/preload-windows.ts'
 import { installWorkspaceCaption } from '../src/preload-caption.ts'
 import { DESKTOP_IPC, UPDATE_AVAILABILITY_ARGUMENT, type DshDesktopProductApi } from '../src/ipc.ts'
 

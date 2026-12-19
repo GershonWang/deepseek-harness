@@ -172,9 +172,6 @@ const harness = await vi.hoisted(async () => {
      */
     normalBounds = { x: 0, y: 0, width: 0, height: 0 }
     readonly getNormalBounds = vi.fn(() => this.normalBounds)
-    maximized = false
-    readonly maximize = vi.fn(() => { this.maximized = true })
-    isMaximized() { return this.maximized }
     setTitle = vi.fn()
     destroy() { this.destroyed = true; this.emit('closed') }
     close() {
@@ -1010,7 +1007,6 @@ describe('desktop main startup', () => {
       : ([...harness.menu.mock.calls].reverse()
         .map(call => call[0])
         .find(template => Array.isArray(template[0]?.submenu))![0]!.submenu) as MenuItemConstructorOptions[]
-    const refreshed = applicationMenuItems()
     expect(refreshed.filter(item => item.role === 'toggleDevTools' && item.visible !== false)).toEqual([
       { role: 'toggleDevTools', label: nextLocale === 'en' ? en.toggleDevToolsMenu : zh.toggleDevToolsMenu },
     ])
@@ -2031,6 +2027,8 @@ describe('desktop main startup', () => {
         window: { width: 1100, height: 760, x: 12, y: 34, maximized: false },
       })
     })
+  })
+
   it('keeps Linux window sizing available while dismiss redirects to the dialog', async () => {
     vi.stubGlobal('process', { ...process, platform: 'linux' })
     await readyWorkspace()
@@ -2229,6 +2227,8 @@ describe('desktop main startup', () => {
     expect(applicationMenuItems().filter(item => item.visible !== false)
       .map(item => item.role === 'quit' ? 'quit' : item.label ?? item.type))
       .toEqual([en.aboutMenu, 'separator', en.settingsMenu, 'separator', en.checkUpdatesMenu, 'separator', en.toggleDevToolsMenu, 'separator', 'quit'])
+  })
+
   it('cancels a pending Linux close when a second launch activates the mandatory update', async () => {
     vi.stubGlobal('process', { ...process, platform: 'linux' })
     harness.embeddedPolicy = { origin: 'https://policy.example.com', allowedPageOrigins: ['https://downloads.example.com'] }

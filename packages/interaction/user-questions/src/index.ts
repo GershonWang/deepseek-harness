@@ -22,6 +22,7 @@ import z from '@deepseek-ai/schemastery'
 import { userQuestionProjectionDefinition, type UserQuestionProjectionState } from './projection.ts'
 import { QuestionDeadline } from './question-deadline.ts'
 import { TimedQuestionWait } from './timed-wait.ts'
+import { sendDesktopAttention } from './desktop-attention.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -411,6 +412,7 @@ export class UserQuestionService extends TypertRemoteService {
         }
       }
     }
+    sendDesktopAttention('ask-user')
     if (request.timeoutMs === undefined) return this.dispatch(request)
 
     const { timeoutMs, ...question } = request

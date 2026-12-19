@@ -47,6 +47,7 @@ import type {
   GoalOperation,
   GoalSnapshotChangeMeta,
 } from './domain.ts'
+import { sendDesktopAttention } from './desktop-attention.ts'
 
 export type * from './types.ts'
 export type * from './domain.ts'
@@ -623,6 +624,7 @@ export class GoalService extends TypertRemoteService {
       ...goal === undefined ? {} : { goal },
     }
     agentEvents(this.ctx, agent).emit('goal/changed', { change: notification })
+    if (change.operation === 'complete') sendDesktopAttention('goal-done')
   }
 
   /** Build a detached current view. */
