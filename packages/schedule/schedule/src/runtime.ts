@@ -28,6 +28,7 @@ import { formatScheduleLocalTime } from './domain.ts'
 import { appendDelivery } from './delivery-history.ts'
 import type { ScheduleTask } from './storage.ts'
 import type { DeliveryRetentionBounds, ScheduleDeliveryReceipt, ScheduleId, ScheduleSessionCreateSpec } from './types.ts'
+import { sendDesktopAttention } from './desktop-attention.ts'
 
 /** Fixed per-task delivery floor interval, timed or manual, of a target other than `new`; it matches the shortest recurrence spacing. */
 export const MIN_DELIVERY_INTERVAL_MS = MIN_EVERY_INTERVAL_SECONDS * 1_000
@@ -392,6 +393,7 @@ export class ScheduleRuntime {
       const execution = held.length > 0 ? agent.whenIdle() : undefined
       const flushed = await this.ctx.sessions.flush(agent.session)
       if (!flushed) throw new Error('Session persistence did not acknowledge the reminder')
+      sendDesktopAttention('reminder')
       return { messageId: message.id, deliveredAt: new Date(Date.now()).toISOString(), execution }
     } catch (error: unknown) {
       for (const id of held) this.executing.delete(id)

@@ -1,14 +1,14 @@
 import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/types'
 /** Origin-scoped boot, native directory selection, host paths of picked files, and update presentation with native confirmation actions. */
 
-import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type { DesktopAttentionKey, DesktopAttentionPreferences, DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_IPC, SCHEME, UPDATE_AVAILABILITY_ARGUMENT, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
 import { syncNativeTheme } from './preload-theme.ts'
-import { syncWindowsAppearance } from './preload-windows.ts'
+import { installWorkspaceCaption } from './preload-caption.ts'
 import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
@@ -74,6 +74,16 @@ function createProductApi(): DshDesktopProductApi {
         return () => { ipcRenderer.off(DESKTOP_IPC.shortcutsChanged, handle) }
       },
     },
+    attention: {
+      get: () => ipcRenderer.invoke(DESKTOP_IPC.attentionGet) as Promise<DesktopAttentionPreferences>,
+      set: (key: DesktopAttentionKey, enabled: boolean) =>
+        ipcRenderer.invoke(DESKTOP_IPC.attentionSet, key, enabled) as Promise<DesktopAttentionPreferences>,
+      subscribe(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, preferences: DesktopAttentionPreferences): void => { listener(preferences) }
+        ipcRenderer.on(DESKTOP_IPC.attentionChanged, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.attentionChanged, handle) }
+      },
+    },
     textures: createSharedTextureClientExport(ipcRenderer),
     ...updatesAvailable ? { updates: {
       channels: {
@@ -114,7 +124,7 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     if (previous === null) body.removeAttribute('tabindex')
     else body.setAttribute('tabindex', previous)
   })
-  syncWindowsAppearance()
+  installWorkspaceCaption()
   if (process.platform === 'win32') installMandatoryUpdateOverlay()
   contextBridge.exposeInMainWorld('__DSH_DIRECTORY_PICKER__', {
     pick: () => ipcRenderer.invoke(DESKTOP_IPC.directoryPick) as Promise<string | null>,

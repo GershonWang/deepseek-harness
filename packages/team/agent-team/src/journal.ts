@@ -10,6 +10,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { TeamId } from './types.ts'
 import { TeamError } from './error.ts'
 import type { TeamTaskSnapshot } from './types.ts'
+import { sendDesktopAttention } from './desktop-attention.ts'
 
 /** Owns per-Lead transaction order and committed Team event publication. */
 export class TeamJournal {
@@ -62,6 +63,7 @@ export class TeamJournal {
    */
   async appendAndFlush(root: Agent, task: TeamTaskSnapshot): Promise<void> {
     root.session.append('team/task', { version: 2, teamId: brandString<TeamId>(root.id), task })
+    if (task.status === 'completed') sendDesktopAttention('team-done')
     try {
       const participated = await this.ctx.sessions.flush(root.session)
       if (!participated) throw new Error('No session durability listener participated')

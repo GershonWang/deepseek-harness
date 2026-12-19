@@ -13,9 +13,23 @@ const preferencesSchema = z.object({
   channel: z.enum(['nightly', 'stable', 'develop']),
   channelUnlocked: z.boolean(),
 })
+/** Per-event desktop reminders; only an explicit boolean in the file changes a category. */
+export type DesktopAttentionPreferences = {
+  readonly approval: boolean
+  readonly askUser: boolean
+  readonly reminder: boolean
+  readonly message: boolean
+  readonly jobDone: boolean
+  readonly goalDone: boolean
+  readonly teamDone: boolean
+  readonly report: boolean
+  readonly sessionDone: boolean
+}
+const attentionKeys = ['approval', 'askUser', 'reminder', 'message', 'jobDone', 'goalDone', 'teamDone', 'report', 'sessionDone'] as const
 const documentSchema = z.looseObject({
   version: z.literal(DESKTOP_SETTINGS_VERSION).optional(),
   updates: z.looseObject({}).optional(),
+  attention: z.looseObject({}).optional(),
   // 窗口几何故意只做「是个对象」的宽松校验：字段级校验在 window-state 里独立完成，
   // 一个损坏的坐标不能把整份文档判成结构错误，否则更新通道会跟着停摆。
   window: z.looseObject({}).optional(),
@@ -29,8 +43,8 @@ export type DesktopSettingsDocument = z.infer<typeof documentSchema>
 export type DesktopSettingsProblem =
   | { kind: 'read' }
   | { kind: 'invalid'; reason: 'json' | 'structure' }
-  | { kind: 'invalid'; reason: 'field'; field: keyof DesktopUpdatePreferences }
-  | { kind: 'write'; operation: 'initialize' | 'save' | 'save-window'; effect: 'unchanged' | 'unknown' | 'written' }
+  | { kind: 'invalid'; reason: 'field'; field: keyof DesktopSettingsValues }
+  | { kind: 'write'; operation: 'initialize' | 'save' | 'save-attention' | 'save-window'; effect: 'unchanged' | 'unknown' | 'written' }
 
 /** A storage or validation failure; business consumers decide fallback or suspension. */
 export class DesktopSettingsFileError extends Error {
@@ -50,7 +64,8 @@ export type DesktopSettingsField<T> =
   | { kind: 'valid'; value: T }
   | { kind: 'invalid'; error: DesktopSettingsFileError }
 
-type DesktopSettingsFields = { [K in keyof DesktopUpdatePreferences]: DesktopSettingsField<DesktopUpdatePreferences[K]> }
+type DesktopSettingsValues = DesktopUpdatePreferences & { linuxTrayEnabled: boolean }
+type DesktopSettingsFields = { [K in keyof DesktopSettingsValues]: DesktopSettingsField<DesktopSettingsValues[K]> }
 
 /** File state and independent field results; a missing file is never implicitly created. */
 export type DesktopSettingsRead =
@@ -62,7 +77,7 @@ export type DesktopSettingsRead =
     fields: DesktopSettingsFields
   }
 
-function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdatePreferences, path: string): DesktopSettingsField<T> {
+function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopSettingsValues, path: string): DesktopSettingsField<T> {
   if (value === undefined) return { kind: 'absent' }
   const result = schema.safeParse(value)
   return result.success ? { kind: 'valid', value: result.data }
@@ -70,7 +85,8 @@ function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdat
 }
 
 function hasInvalidField(fields: DesktopSettingsFields): boolean {
-  return fields.allowTestAuthPopupWindow.kind === 'invalid'
+  return fields.linuxTrayEnabled.kind === 'invalid'
+    || fields.allowTestAuthPopupWindow.kind === 'invalid'
     || fields.channel.kind === 'invalid'
     || fields.channelUnlocked.kind === 'invalid'
 }
@@ -89,6 +105,34 @@ function migrateLegacyDocument(document: DesktopSettingsDocument): DesktopSettin
  */
 export function isDesktopUpdateChannel(value: unknown): value is DesktopUpdatePreferences['channel'] {
   return preferencesSchema.shape.channel.safeParse(value).success
+}
+
+/**
+ * Resolve the reminder switches from a loose settings field.
+ *
+ * An absent entry, a non-object value, or a non-boolean field stays enabled; only
+ * an explicit `false` disables a category.
+ * @param value - Raw `attention` field from a settings document.
+ * @returns The resolved switches for every event category.
+ */
+export function resolveDesktopAttention(value: unknown): DesktopAttentionPreferences {
+  const parsed = z.looseObject({}).safeParse(value)
+  const source: Record<string, unknown> = parsed.success ? parsed.data : {}
+  const enabled = (key: typeof attentionKeys[number]): boolean => {
+    const candidate = z.boolean().safeParse(source[key])
+    return candidate.success ? candidate.data : true
+  }
+  return {
+    approval: enabled('approval'),
+    askUser: enabled('askUser'),
+    reminder: enabled('reminder'),
+    message: enabled('message'),
+    jobDone: enabled('jobDone'),
+    goalDone: enabled('goalDone'),
+    teamDone: enabled('teamDone'),
+    report: enabled('report'),
+    sessionDone: enabled('sessionDone'),
+  }
 }
 
 /**
@@ -127,6 +171,7 @@ export class DesktopSettingsFile {
     if (!result.success) return { kind: 'error', error: new DesktopSettingsFileError({ kind: 'invalid', reason: 'structure' }, this.path) }
     const document = result.data
     return { kind: 'ready', document, fields: {
+      linuxTrayEnabled: field(z.boolean(), document.linuxTrayEnabled, 'linuxTrayEnabled', this.path),
       allowTestAuthPopupWindow: field(preferencesSchema.shape.allowTestAuthPopupWindow,
         document.updates?.allowTestAuthPopupWindow, 'allowTestAuthPopupWindow', this.path),
       channel: field(preferencesSchema.shape.channel, document.updates?.channel, 'channel', this.path),
@@ -168,6 +213,19 @@ export class DesktopSettingsFile {
   }
 
   /**
+   * Persist the reminder switches without touching update preferences or window geometry.
+   *
+   * Like every versioned write, an unversioned document is migrated first. Unknown fields in
+   * the document and the attention object survive the read-modify-write.
+   * @param preferences - Resolved switches to replace the `attention` field.
+   * @returns After atomic replacement and lock release; otherwise throws DesktopSettingsFileError.
+   */
+  async saveAttention(preferences: DesktopAttentionPreferences): Promise<void> {
+    const result = await this.mutate({ kind: 'save-attention', attention: { ...preferences } })
+    if (result.kind === 'error') throw result.error
+  }
+
+  /**
    * Persist the main-window geometry without touching update preferences.
    *
    * The document keeps the two consumers apart: this write replaces the root `window` field and
@@ -185,6 +243,7 @@ export class DesktopSettingsFile {
   private async mutate(request:
   | { kind: 'initialize' }
   | { kind: 'save'; updates: Partial<DesktopUpdatePreferences> }
+  | { kind: 'save-attention'; attention: DesktopAttentionPreferences }
   | { kind: 'save-window'; window: DesktopWindowState }): Promise<DesktopSettingsRead> {
     let effect: 'unchanged' | 'unknown' | 'written' = 'unchanged'
     try {
@@ -215,9 +274,14 @@ export class DesktopSettingsFile {
         }
         const previous = current.kind === 'ready' ? current.document : {}
         const document = previous.version === DESKTOP_SETTINGS_VERSION ? previous : migrateLegacyDocument(previous)
-        const next = request.kind === 'save-window'
-          ? { ...document, version: DESKTOP_SETTINGS_VERSION, window: request.window }
-          : { ...document, version: DESKTOP_SETTINGS_VERSION, updates: { ...document.updates, ...request.updates } }
+        let next: DesktopSettingsDocument
+        if (request.kind === 'save-window') {
+          next = { ...document, version: DESKTOP_SETTINGS_VERSION, window: { ...request.window } }
+        } else if (request.kind === 'save-attention') {
+          next = { ...document, version: DESKTOP_SETTINGS_VERSION, attention: { ...document.attention, ...request.attention } }
+        } else {
+          next = { ...document, version: DESKTOP_SETTINGS_VERSION, updates: { ...document.updates, ...request.updates } }
+        }
         const raw = `${JSON.stringify(next, null, 2)}\n`
         effect = 'unknown'
         await writeFileAtomic(this.path, raw, { mode: 0o600 })
