@@ -122,6 +122,32 @@ else
   echo "WARN git templates: 产物内没有 share/git-core（非玲珑打包场景？）"
 fi
 
+# --- 2c. 随包 at-spi2-core 可访问性总线组件 ---
+# 组件由 build 段从 apt 下载并放入 $PREFIX/share/dsh-atspi；启动器内的两个
+# 配置路径必须已被原位替换，否则运行时会去读容器里不存在的 /usr 配置。
+ATSPI_DIR="$PREFIX/share/dsh-atspi"
+for entry in at-spi-bus-launcher at-spi2-registryd accessibility.conf LICENSE.at-spi2-core; do
+  if [ ! -f "$ATSPI_DIR/$entry" ]; then
+    echo "FAIL at-spi: 产物树缺少 share/dsh-atspi/$entry" >&2
+    fail=1
+  fi
+done
+if [ -f "$ATSPI_DIR/at-spi-bus-launcher" ]; then
+  if [ ! -x "$ATSPI_DIR/at-spi-bus-launcher" ] || [ ! -x "$ATSPI_DIR/at-spi2-registryd" ]; then
+    echo "FAIL at-spi: at-spi-bus-launcher / at-spi2-registryd 缺少可执行位" >&2
+    fail=1
+  elif ! grep -aq -- '--config-file=atspi-accessibility.conf' "$ATSPI_DIR/at-spi-bus-launcher"; then
+    echo "FAIL at-spi: at-spi-bus-launcher 未按预期改写配置路径" >&2
+    fail=1
+  elif grep -aq -- '--config-file=/usr/share/defaults/at-spi2/accessibility.conf' "$ATSPI_DIR/at-spi-bus-launcher" \
+    || grep -aq -- '--config-file=/etc/at-spi2/accessibility.conf' "$ATSPI_DIR/at-spi-bus-launcher"; then
+    echo "FAIL at-spi: at-spi-bus-launcher 仍含原 /usr 或 /etc 配置路径" >&2
+    fail=1
+  else
+    echo "OK   at-spi (share/dsh-atspi)"
+  fi
+fi
+
 # --- 3. 逐个 depends 包套用认领规则 ---
 while IFS= read -r pkg; do
   rule=$(awk -F'|' -v p="$pkg" '$1 == p { print $2; exit }' "$RULES")

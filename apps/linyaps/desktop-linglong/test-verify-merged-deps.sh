@@ -45,6 +45,18 @@ entity() {
   : > "$1/$2"
 }
 
+# seed_atspi <prefix>：造出随包 at-spi 组件的最小实体，启动器带已修补标记。
+seed_atspi() {
+  prefix=$1
+  entity "$prefix" "share/dsh-atspi/at-spi-bus-launcher"
+  printf '%s\n' '--config-file=atspi-accessibility.conf' > "$prefix/share/dsh-atspi/at-spi-bus-launcher"
+  chmod +x "$prefix/share/dsh-atspi/at-spi-bus-launcher"
+  entity "$prefix" "share/dsh-atspi/at-spi2-registryd"
+  chmod +x "$prefix/share/dsh-atspi/at-spi2-registryd"
+  entity "$prefix" "share/dsh-atspi/accessibility.conf"
+  entity "$prefix" "share/dsh-atspi/LICENSE.at-spi2-core"
+}
+
 # 全部依赖都齐备的产物树，作为"应当通过"的基线。
 seed_complete() {
   prefix=$1
@@ -52,6 +64,7 @@ seed_complete() {
     entity "$prefix" "$path"
   done
   mkdir -p "$prefix/lib/x86_64-linux-gnu"
+  seed_atspi "$prefix"
 }
 
 # --- 1. 依赖齐备时通过 ---
@@ -81,7 +94,9 @@ dir=$(mkcase unclaimed)
 prefix="$dir/prefix"
 seed_complete "$prefix"
 # 往清单里加一个规则表里没有的包。
-printf '      - libunheard-of-package\n' >> "$dir/linglong.yaml"
+awk '{ print } /^      - wl-clipboard$/ { print "      - libunheard-of-package" }' \
+  "$dir/linglong.yaml" > "$dir/linglong.yaml.new"
+mv "$dir/linglong.yaml.new" "$dir/linglong.yaml"
 if sh "$dir/verify-merged-deps.sh" "$prefix" > "$dir/out" 2>&1; then
   bad "未认领的依赖应失败"
 else
@@ -162,6 +177,17 @@ if sh "$dir/verify-merged-deps.sh" "$prefix" > "$dir/out" 2>&1; then
   bad "解析不出依赖时应失败"
 else
   expect_fail "解析不出依赖时报错" "$dir/out" "未能从"
+fi
+
+# --- 6d. at-spi 启动器未修补配置路径时失败 ---
+dir=$(mkcase atspi-unpatched)
+prefix="$dir/prefix"
+seed_complete "$prefix"
+printf '%s\n' '--config-file=/usr/share/defaults/at-spi2/accessibility.conf' > "$prefix/share/dsh-atspi/at-spi-bus-launcher"
+if sh "$dir/verify-merged-deps.sh" "$prefix" > "$dir/out" 2>&1; then
+  bad "at-spi 启动器未修补时应失败"
+else
+  expect_fail "at-spi 启动器未修补时点名" "$dir/out" "未按预期改写配置路径"
 fi
 
 echo

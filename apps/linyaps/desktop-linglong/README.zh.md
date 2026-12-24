@@ -36,6 +36,8 @@ Chromium 的输入法与剪贴板由 Electron 自己处理，因此薄壳版随�
 
 依赖是否真的进了包由 [verify-merged-deps.sh](verify-merged-deps.sh) 在合并产物树上断言：`ll-builder` 会把「拷不进去」降级成警告，而 `depends` 又在 `build` 段之后合并，日志里看不到落点。新增依赖必须同时在它的规则表里认领，否则构建失败。它自己的通过/失败路径由 [test-verify-merged-deps.sh](test-verify-merged-deps.sh) 覆盖。
 
+包内还在 `share/dsh-atspi` 下携带 at-spi2-core 的可访问性总线启动器与注册表守护进程；启动器里写死的 `/usr` 配置路径在构建阶段被改写。Electron 主进程启动总线（或复用已有总线）并打开 `toolkit-accessibility`，因此 Linux 上的自动电脑操作不要求宿主安装 at-spi2-core。`verify-merged-deps.sh` 会断言这些文件及改写后的路径，[test-verify-merged-deps.sh](test-verify-merged-deps.sh) 覆盖它们的通过与失败路径。
+
 `prepare-offline.sh` 会经 `@electron/get` 从 GitHub 下载 Electron 二进制，而它不读 `http_proxy`/`https_proxy`（Node 的 `fetch` 不认这两个变量）。在到不了 GitHub 的网络里，先设 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`，或在已导出代理时设 `NODE_USE_ENV_PROXY=1`。
 
 ## 本模块依赖的上游改动

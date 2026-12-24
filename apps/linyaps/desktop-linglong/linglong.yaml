@@ -160,6 +160,64 @@ build: |-
   mkdir -p ${PREFIX}/share/git-core
   cp -a "$GIT_TEMPLATES" ${PREFIX}/share/git-core/
   echo "git templates: 交付 $(find ${PREFIX}/share/git-core/templates -type f | wc -l) 个文件"
+
+  # at-spi2-core：Linux 可访问性总线（org.a11y.Bus）随包自带。宿主与玲珑基础镜像
+  # 都可能没有 at-spi2-core，而 Cua Driver 需要它才能暴露可访问性树。宿主的
+  # D-Bus 不会读取容器内的 /usr service 文件，因此由 Electron 主进程在启动时
+  # 用这里的启动器自行拉起总线并占用 org.a11y.Bus。
+  #
+  # 上游启动器把配置路径写死为 /usr/share/defaults/at-spi2/accessibility.conf 与
+  # /etc/at-spi2/accessibility.conf；容器 /usr、/etc 均不可写。这里只把两个路径
+  # 字符串原位替换为相对配置名与一个不存在的路径（等长替换、补 NUL），运行时由
+  # 主进程把 cwd 设为自生成的配置目录，dbus-daemon 按相对路径读取配置。替换失败
+  # 直接构建失败，避免交付一个启动必败的启动器。
+  ATSPI_TMP=$(mktemp -d)
+  ( cd "$ATSPI_TMP" && apt-get download at-spi2-core ) \
+    || { echo "at-spi2-core: apt-get download at-spi2-core 失败" >&2; exit 1; }
+  set -- "$ATSPI_TMP"/at-spi2-core_*.deb
+  [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "at-spi2-core: .deb 未唯一命中（$# 个：$*）" >&2; exit 1; }
+  dpkg-deb -x "$1" "$ATSPI_TMP/x"
+  ATSPI_SRC="$ATSPI_TMP/x/usr"
+  ATSPI_DST=${PREFIX}/share/dsh-atspi
+  [ -x "$ATSPI_SRC/libexec/at-spi-bus-launcher" ] || { echo "at-spi2-core: 解包后没有 at-spi-bus-launcher（包布局变化？）" >&2; exit 1; }
+  [ -x "$ATSPI_SRC/libexec/at-spi2-registryd" ] || { echo "at-spi2-core: 解包后没有 at-spi2-registryd（包布局变化？）" >&2; exit 1; }
+  [ -f "$ATSPI_SRC/share/defaults/at-spi2/accessibility.conf" ] || { echo "at-spi2-core: 解包后没有 accessibility.conf（包布局变化？）" >&2; exit 1; }
+  [ -f "$ATSPI_SRC/share/doc/at-spi2-core/copyright" ] || { echo "at-spi2-core: 解包后没有 copyright（包布局变化？）" >&2; exit 1; }
+  mkdir -p "$ATSPI_DST"
+  cp "$ATSPI_SRC/libexec/at-spi-bus-launcher" "$ATSPI_DST/at-spi-bus-launcher"
+  cp "$ATSPI_SRC/libexec/at-spi2-registryd" "$ATSPI_DST/at-spi2-registryd"
+  cp "$ATSPI_SRC/share/defaults/at-spi2/accessibility.conf" "$ATSPI_DST/accessibility.conf"
+  cp "$ATSPI_SRC/share/doc/at-spi2-core/copyright" "$ATSPI_DST/LICENSE.at-spi2-core"
+  chmod +x "$ATSPI_DST/at-spi-bus-launcher" "$ATSPI_DST/at-spi2-registryd"
+  python3 - "$ATSPI_DST/at-spi-bus-launcher" <<'PYATSPI'
+  import sys
+
+  path = sys.argv[1]
+  with open(path, "rb") as source:
+      data = source.read()
+
+
+  def replace_constant(old: bytes, new: bytes) -> None:
+      global data
+      if old not in data:
+          raise SystemExit(f"at-spi2-core: launcher 缺少期望字符串 {old!r}（at-spi2-core 版本变化？）")
+      if len(new) > len(old):
+          raise SystemExit("at-spi2-core: launcher 替换字符串不能变长")
+      data = data.replace(old, new + b"\0" * (len(old) - len(new)))
+
+
+  replace_constant(
+      b"--config-file=/usr/share/defaults/at-spi2/accessibility.conf",
+      b"--config-file=atspi-accessibility.conf",
+  )
+  # 若容器 /etc 恰好存在该文件，上游会优先走 /etc 分支并引用 /usr 下的 registryd；
+  # 替换成不存在的路径，强制走随包的相对配置。
+  replace_constant(b"/etc/at-spi2/accessibility.conf", b"/nonexistent/atspi.conf")
+
+  with open(path, "wb") as target:
+      target.write(data)
+  PYATSPI
+  echo "at-spi2-core: 已随包交付可访问性总线组件（$(du -sh "$ATSPI_DST" | cut -f1)）"
 command:
   - /opt/apps/com.deepseek.dsh-desktop/files/bin/dsh-desktop
 builder_ui:
@@ -255,3 +313,60 @@ builder_ui:
       mkdir -p ${PREFIX}/share/git-core
       cp -a "$GIT_TEMPLATES" ${PREFIX}/share/git-core/
       echo "git templates: 交付 $(find ${PREFIX}/share/git-core/templates -type f | wc -l) 个文件"
+      # at-spi2-core：Linux 可访问性总线（org.a11y.Bus）随包自带。宿主与玲珑基础镜像
+      # 都可能没有 at-spi2-core，而 Cua Driver 需要它才能暴露可访问性树。宿主的
+      # D-Bus 不会读取容器内的 /usr service 文件，因此由 Electron 主进程在启动时
+      # 用这里的启动器自行拉起总线并占用 org.a11y.Bus。
+      #
+      # 上游启动器把配置路径写死为 /usr/share/defaults/at-spi2/accessibility.conf 与
+      # /etc/at-spi2/accessibility.conf；容器 /usr、/etc 均不可写。这里只把两个路径
+      # 字符串原位替换为相对配置名与一个不存在的路径（等长替换、补 NUL），运行时由
+      # 主进程把 cwd 设为自生成的配置目录，dbus-daemon 按相对路径读取配置。替换失败
+      # 直接构建失败，避免交付一个启动必败的启动器。
+      ATSPI_TMP=$(mktemp -d)
+      ( cd "$ATSPI_TMP" && apt-get download at-spi2-core ) \
+        || { echo "at-spi2-core: apt-get download at-spi2-core 失败" >&2; exit 1; }
+      set -- "$ATSPI_TMP"/at-spi2-core_*.deb
+      [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "at-spi2-core: .deb 未唯一命中（$# 个：$*）" >&2; exit 1; }
+      dpkg-deb -x "$1" "$ATSPI_TMP/x"
+      ATSPI_SRC="$ATSPI_TMP/x/usr"
+      ATSPI_DST=${PREFIX}/share/dsh-atspi
+      [ -x "$ATSPI_SRC/libexec/at-spi-bus-launcher" ] || { echo "at-spi2-core: 解包后没有 at-spi-bus-launcher（包布局变化？）" >&2; exit 1; }
+      [ -x "$ATSPI_SRC/libexec/at-spi2-registryd" ] || { echo "at-spi2-core: 解包后没有 at-spi2-registryd（包布局变化？）" >&2; exit 1; }
+      [ -f "$ATSPI_SRC/share/defaults/at-spi2/accessibility.conf" ] || { echo "at-spi2-core: 解包后没有 accessibility.conf（包布局变化？）" >&2; exit 1; }
+      [ -f "$ATSPI_SRC/share/doc/at-spi2-core/copyright" ] || { echo "at-spi2-core: 解包后没有 copyright（包布局变化？）" >&2; exit 1; }
+      mkdir -p "$ATSPI_DST"
+      cp "$ATSPI_SRC/libexec/at-spi-bus-launcher" "$ATSPI_DST/at-spi-bus-launcher"
+      cp "$ATSPI_SRC/libexec/at-spi2-registryd" "$ATSPI_DST/at-spi2-registryd"
+      cp "$ATSPI_SRC/share/defaults/at-spi2/accessibility.conf" "$ATSPI_DST/accessibility.conf"
+      cp "$ATSPI_SRC/share/doc/at-spi2-core/copyright" "$ATSPI_DST/LICENSE.at-spi2-core"
+      chmod +x "$ATSPI_DST/at-spi-bus-launcher" "$ATSPI_DST/at-spi2-registryd"
+      python3 - "$ATSPI_DST/at-spi-bus-launcher" <<'PYATSPI'
+      import sys
+
+      path = sys.argv[1]
+      with open(path, "rb") as source:
+          data = source.read()
+
+
+      def replace_constant(old: bytes, new: bytes) -> None:
+          global data
+          if old not in data:
+              raise SystemExit(f"at-spi2-core: launcher 缺少期望字符串 {old!r}（at-spi2-core 版本变化？）")
+          if len(new) > len(old):
+              raise SystemExit("at-spi2-core: launcher 替换字符串不能变长")
+          data = data.replace(old, new + b"\0" * (len(old) - len(new)))
+
+
+      replace_constant(
+          b"--config-file=/usr/share/defaults/at-spi2/accessibility.conf",
+          b"--config-file=atspi-accessibility.conf",
+      )
+      # 若容器 /etc 恰好存在该文件，上游会优先走 /etc 分支并引用 /usr 下的 registryd；
+      # 替换成不存在的路径，强制走随包的相对配置。
+      replace_constant(b"/etc/at-spi2/accessibility.conf", b"/nonexistent/atspi.conf")
+
+      with open(path, "wb") as target:
+          target.write(data)
+      PYATSPI
+      echo "at-spi2-core: 已随包交付可访问性总线组件（$(du -sh "$ATSPI_DST" | cut -f1)）"
