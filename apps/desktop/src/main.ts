@@ -16,8 +16,9 @@ import {
   restorePlacement,
   type WindowPlacement,
 } from './window-state.ts'
+import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -45,6 +46,7 @@ import {
 } from './profile-migration.ts'
 import { buildMigrationView, DesktopMigrationDialog, migrationPreloadPath } from './migration-dialog.ts'
 import { applyHostEscapeEnvironment, pruneLegacyLinglongWrappers } from './linglong-host.ts'
+import { linuxAtSpiAssetsDir, startLinuxAccessibility } from './linux-at-spi.ts'
 import { bridgeDdeTheme } from './dde-appearance.ts'
 import { applyGitEnvironment, packagedAppRoot, resolveGitEnvironment } from './git-environment.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
@@ -625,8 +627,19 @@ async function main(): Promise<void> {
   // in step with its own dark mode. Only Linux participates: on Windows and macOS the
   // platform answer is already the right one, and reading a Deepin service there
   // would override a palette the operating system resolved correctly.
+  // Linux 随包 AT-SPI 总线：宿主机可能没有 at-spi2-core；在创建窗口与 Host 之前
+  // 启动它，让 Chromium 与 GTK 应用从启动起就能发现可访问性总线。
+  const linuxAccessibility = process.platform === 'linux' && app.isPackaged
+    ? await startLinuxAccessibility(packagedAppRoot(process.execPath)).catch((error: unknown) => {
+      console.warn('desktop: AT-SPI 可访问性总线启动失败', error)
+      return undefined
+    })
+    : undefined
   const ddeTheme = bridgeDdeTheme(nativeTheme, { enabled: process.platform === 'linux' })
-  app.on('will-quit', () => { ddeTheme.dispose() })
+  app.on('will-quit', () => {
+    ddeTheme.dispose()
+    void linuxAccessibility?.dispose()
+  })
   /**
    * The operating system is ending the session: the quit skips its confirmation. Windows sets it
    * on the definitive session-end message. macOS sets it on the power-off notification, which
@@ -2101,6 +2114,15 @@ async function main(): Promise<void> {
     window.webContents.openDevTools({ mode: 'detach' })
   }
   publishUpdate(updateState)
+}
+
+// Linux 随包 AT-SPI 资产存在时强制 Chromium 暴露渲染器可访问性树，供 Cua Driver
+// 读取本应用窗口的元素，而不是只靠截图。必须早于 app ready 设置。
+if (process.platform === 'linux' && app.isPackaged) {
+  const accessibilityAssets = linuxAtSpiAssetsDir(dirname(dirname(process.execPath)))
+  if (existsSync(join(accessibilityAssets, 'at-spi-bus-launcher'))) {
+    app.commandLine.appendSwitch('force-renderer-accessibility')
+  }
 }
 
 const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
