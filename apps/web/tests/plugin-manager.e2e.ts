@@ -21,7 +21,7 @@ import {
   PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot,
 } from './support.ts'
 
-const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
+const cuaSupported = process.platform === 'darwin' || process.platform === 'win32' || process.platform === 'linux'
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/plugin-manager', import.meta.url))
 const MANAGER_EXPECTED = join(SNAPSHOT_DIR, cuaSupported ? 'manager-with-cua.expected.md' : 'manager.expected.md')
 const TERMINAL_EXPECTED = join(SNAPSHOT_DIR, 'terminal.expected.md')

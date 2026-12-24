@@ -4303,6 +4303,9 @@ importers:
       '@deepseek-ai/dsh-cua-windows':
         specifier: workspace:*
         version: link:../../computer-use/cua-windows
+      '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native':
+        specifier: workspace:*
+        version: link:../../experimental/computer-use-cua-driver-native
 
   packages/client/config:
     devDependencies:

@@ -4,7 +4,7 @@ English | [中文](computer-use.zh.md)
 
 Computer use lets a model observe and operate the local desktop through a configured provider. The shared DSH capability is called **computer use**; **Cua Driver** names the upstream implementation.
 
-[Computer Use](../../packages/computer-use/cua/README.md) is available on macOS and Windows and on by default. Turn it on or off with the **Computer use** switch under **Plugins → Built-in plugin settings**.
+[Computer Use](../../packages/computer-use/cua/README.md) is available on macOS, Windows, and Linux (through the experimental Cua Driver native provider) and on by default. Turn it on or off with the **Computer use** switch under **Plugins → Built-in plugin settings**.
 
 Both native providers use the [shared CUA library](../../packages/computer-use/cua/README.md#use-this-package) to check configured and saved application grants. When a decision is needed, the library asks the user through User Questions.
 
@@ -28,7 +28,7 @@ The [shared object API](../../packages/computer-use/cua/README.md) uses `connect
 
 ## Choose a provider
 
-Mount [`dsh-computer-use`](../../packages/computer-use/computer-use/README.md) and one provider in the same composition. The Web composition selects the native provider for the host platform. Custom compositions can also mount a provider directly.
+Mount [`dsh-computer-use`](../../packages/computer-use/computer-use/README.md) and one provider in the same composition. The Web composition selects the provider for the host platform: macOS uses macOS CUA, Windows uses Windows CUA, and Linux uses the experimental Cua Driver native provider. Custom compositions can also mount a provider directly.
 
 | Provider | Runtime |
 |---|---|

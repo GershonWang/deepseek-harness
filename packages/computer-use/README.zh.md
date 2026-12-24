@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-DSH 的自动电脑操作可在 macOS 和 Windows 上观察和操作应用。共享注册服务确保每个配置只启用一个桌面提供方。
+DSH 的自动电脑操作可在 macOS、Windows 和 Linux 上观察和操作应用；Linux 使用实验性的 Cua Driver 原生提供方。共享注册服务确保每个配置只启用一个桌面提供方。
 
 ## 目录
 

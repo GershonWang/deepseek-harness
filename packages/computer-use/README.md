@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-DSH Computer Use observes and operates applications on macOS and Windows. Its shared registry allows one desktop provider per composition.
+DSH Computer Use observes and operates applications on macOS, Windows, and Linux. Linux uses the experimental Cua Driver native provider; its shared registry allows one desktop provider per composition.
 
 ## Table of Contents
 

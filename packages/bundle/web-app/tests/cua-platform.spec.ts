@@ -14,6 +14,9 @@ it.each(['darwin', 'win32', 'linux'])('loads the exported patch directly on %s a
     expect(row?.name).toBe(`@deepseek-ai/dsh-${id}`)
     expect(row?.config).toEqual({ agentPreset: 'ptc' })
   }
+  const linuxRow = rows.find(entry => entry.id === 'cua-driver-native')
+  expect(linuxRow?.name).toBe('@deepseek-ai/dsh-experimental-computer-use-cua-driver-native')
+  expect(linuxRow?.config).toBeUndefined()
   const ctx = new Context()
   await ctx.plugin(Loader)
   if (!ctx.loader.internal) throw new Error('Loader module importer is unavailable')
@@ -33,13 +36,14 @@ it.each(['darwin', 'win32', 'linux'])('loads the exported patch directly on %s a
     }
     await ctx.loader.await()
     expect(imported.mock.calls.map(call => call[0])).not.toContain('@deepseek-ai/dsh-computer-use')
-    const disable = platform === 'linux' ? undefined : ctx.provide('cuaEnabled', true)
+    const disable = ctx.provide('cuaEnabled', true)
     await ctx.loader.await()
     const imports = imported.mock.calls.map(call => call[0])
-    expect(imports.includes('@deepseek-ai/dsh-cua')).toBe(platform !== 'linux')
-    expect(imports.includes('@deepseek-ai/dsh-computer-use')).toBe(platform !== 'linux')
+    expect(imports.includes('@deepseek-ai/dsh-cua')).toBe(true)
+    expect(imports.includes('@deepseek-ai/dsh-computer-use')).toBe(true)
     expect(imports.includes('@deepseek-ai/dsh-cua-macos')).toBe(platform === 'darwin')
     expect(imports.includes('@deepseek-ai/dsh-cua-windows')).toBe(platform === 'win32')
+    expect(imports.includes('@deepseek-ai/dsh-experimental-computer-use-cua-driver-native')).toBe(platform === 'linux')
     if (platform === 'darwin') {
       await Promise.resolve(disable?.())
       await ctx.loader.await()
