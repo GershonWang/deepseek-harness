@@ -14,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-computer-use'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
 import { CuaDriverError } from './error.ts'
+import { importCuaDriver } from './asar-runtime.ts'
 
 export { CuaDriverError, type CuaDriverErrorCode } from './error.ts'
 
@@ -89,7 +90,7 @@ export async function apply(ctx: Context): Promise<void> {
 
   /** The child owns tool registrations; the outer effect owns native teardown. */
   async function mountRuntime(inner: Context): Promise<void> {
-    const { CuaDriver } = await import('@trycua/cua-driver')
+    const { CuaDriver } = await importCuaDriver()
     lifetime.signal.throwIfAborted()
     // The generated constructor returns its class with an owned binding handle,
     // but declares only CuaDriverLike, which omits uniffiDestroy().
