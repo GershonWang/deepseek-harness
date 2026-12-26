@@ -12,7 +12,7 @@
 import { execFile, spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -35,9 +35,12 @@ const COMMAND_TIMEOUT_MS = 1_500
 /** 停止子进程时的宽限毫秒数。 */
 const STOP_TIMEOUT_MS = 2_000
 
+/** 等待被停止进程退出时的轮询间隔，毫秒。 */
+const STOP_POLL_INTERVAL_MS = 50
+
 /** 已启动的 AT-SPI 总线句柄。 */
 export interface LinuxAccessibilityBus {
-  /** 停止本进程启动的总线启动器；未拥有总线时不应调用。 */
+  /** 停止本进程启动的总线启动器与它激活的 registryd；未拥有总线时不应调用。 */
   dispose(): Promise<void>
 }
 
@@ -71,6 +74,91 @@ export function renderAccessibilityConfig(template: string, servicesDir: string)
  */
 export function renderRegistryService(registrydPath: string): string {
   return `[D-BUS Service]\nName=${REGISTRY_SERVICE_NAME}\nExec=${registrydPath}\n`
+}
+
+/**
+ * 判断一个进程中执行的是否为指定可执行文件。
+ * @param pid - 进程号。
+ * @param executablePath - 与 argv[0] 精确比较的绝对路径。
+ * @param procRoot - 进程文件系统根目录，测试可传入伪造目录。
+ * @returns 该进程的 argv[0] 是否等于指定路径。
+ */
+async function runsExecutable(pid: number, executablePath: string, procRoot: string): Promise<boolean> {
+  try {
+    const cmdline = await readFile(join(procRoot, String(pid), 'cmdline'), 'utf8')
+    return cmdline.split('\0')[0] === executablePath
+  } catch {
+    // 进程已退出或无权读取时，不再视为匹配，避免误杀无关进程。
+    return false
+  }
+}
+
+/**
+ * 扫描进程列表，找出 argv[0] 等于指定可执行文件的进程。
+ *
+ * 由 dbus-daemon 激活的 `at-spi2-registryd` 会自守护，脱离启动器后仍留在
+ * 会话中；退出时按命令行精确匹配才能只清理本次随包启动的实例。
+ * @param executablePath - 随包 registryd 的绝对路径。
+ * @param procRoot - 进程文件系统根目录，默认 `/proc`。
+ * @returns 匹配的进程号列表。
+ */
+export async function processIdsForExecutable(executablePath: string, procRoot = '/proc'): Promise<number[]> {
+  let entries: string[]
+  try {
+    entries = await readdir(procRoot)
+  } catch {
+    // 没有可读的 proc 文件系统时不清理任何进程。
+    return []
+  }
+  const matches: number[] = []
+  for (const entry of entries) {
+    if (!/^\d+$/u.test(entry)) continue
+    const pid = Number(entry)
+    if (!Number.isSafeInteger(pid) || pid <= 0) continue
+    if (await runsExecutable(pid, executablePath, procRoot)) matches.push(pid)
+  }
+  return matches
+}
+
+/** 延迟指定毫秒，用于轮询进程退出。 */
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => { setTimeout(resolve, ms) })
+}
+
+/**
+ * 停止本次启动的随包 registryd 实例。
+ * @param executablePath - 随包 registryd 的绝对路径。
+ */
+async function stopRegistryd(executablePath: string): Promise<void> {
+  const initial = await processIdsForExecutable(executablePath)
+  if (initial.length === 0) return
+  for (const pid of initial) {
+    try {
+      process.kill(pid, 'SIGTERM')
+    } catch {
+      // 进程可能已退出。
+    }
+  }
+  const deadline = Date.now() + STOP_TIMEOUT_MS
+  let remaining = initial
+  while (remaining.length > 0 && Date.now() < deadline) {
+    await delay(STOP_POLL_INTERVAL_MS)
+    remaining = []
+    for (const pid of initial) {
+      if (await runsExecutable(pid, executablePath, '/proc')) remaining.push(pid)
+    }
+  }
+  if (remaining.length === 0) return
+  for (const pid of remaining) {
+    // 轮询期间 pid 可能被复用；只有仍运行同一可执行文件时才强制结束。
+    if (!(await runsExecutable(pid, executablePath, '/proc'))) continue
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // 进程可能刚好退出。
+    }
+  }
+  await delay(STOP_POLL_INTERVAL_MS)
 }
 
 /**
@@ -208,13 +296,16 @@ export async function startLinuxAccessibility(
     async dispose(): Promise<void> {
       if (disposed) return
       disposed = true
-      if (exited) return
-      child.kill('SIGTERM')
-      await Promise.race([exitPromise, new Promise<void>((resolve) => { setTimeout(resolve, STOP_TIMEOUT_MS) })])
       if (!exited) {
-        child.kill('SIGKILL')
-        await exitPromise
+        child.kill('SIGTERM')
+        await Promise.race([exitPromise, new Promise<void>((resolve) => { setTimeout(resolve, STOP_TIMEOUT_MS) })])
+        if (!exited) {
+          child.kill('SIGKILL')
+          await exitPromise
+        }
       }
+      // registryd 由 dbus-daemon 激活后会自守护，启动器退出并不会带走它。
+      await stopRegistryd(registrydPath)
     },
   }
 }
