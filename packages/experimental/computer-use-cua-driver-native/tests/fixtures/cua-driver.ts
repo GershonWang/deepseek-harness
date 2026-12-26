@@ -9,6 +9,16 @@ export const catalog = {
   capability_version: '1',
   tools: [
     {
+      name: 'list_windows',
+      description: 'List Cua Driver top-level windows.',
+      inputSchema: { type: 'object', properties: {} },
+    },
+    {
+      name: 'list_apps',
+      description: 'List Cua Driver Linux applications.',
+      inputSchema: { type: 'object', properties: {} },
+    },
+    {
       name: 'get_window_state',
       description: 'Capture a Cua Driver window screenshot.',
       inputSchema: { type: 'object', properties: { pid: { type: 'integer' }, window_id: { type: 'integer' } }, required: ['pid', 'window_id'] },
@@ -22,6 +32,11 @@ export const catalog = {
     {
       name: 'check_permissions',
       description: 'Read host desktop permissions without prompting.',
+      inputSchema: { type: 'object', properties: {} },
+    },
+    {
+      name: 'get_accessibility_tree',
+      description: 'Read Cua Driver desktop discovery data.',
       inputSchema: { type: 'object', properties: {} },
     },
   ],
@@ -79,6 +94,24 @@ export class CuaDriver {
           { type: 'image', mimeType: 'image/png', data: screenshotBase64 },
         ],
         structuredContent: { window_id: 7, clicked: fixture.clicked },
+      }) }
+    }
+    if (name === 'list_windows') {
+      return { rawJson: JSON.stringify({
+        content: [{ type: 'text', text: 'Cua Driver fixture windows.' }],
+        structuredContent: { windows: [] },
+      }) }
+    }
+    if (name === 'list_apps') {
+      return { rawJson: JSON.stringify({
+        content: [{ type: 'text', text: 'Cua Driver fixture apps.' }],
+        structuredContent: { apps: [] },
+      }) }
+    }
+    if (name === 'check_permissions') {
+      return { rawJson: JSON.stringify({
+        content: [{ type: 'text', text: 'X11 display, AT-SPI, and XSendEvent are available.' }],
+        structuredContent: { x11: true, xsend_event: true, atspi: true, wayland: false },
       }) }
     }
     if (name === 'click') fixture.clicked = true

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-使用 Cua Driver 检查和操作桌面窗口，无需安装其独立 CLI 或应用。原生 npm 依赖在 DSH 主机进程内运行，提供 Cua Driver 自己的工具。截图通过持久化附件传给支持图像的模型。此实验性软件包会发布到 npm，需要启动主机的桌面权限，并且必须在组合配置中显式启用。
+使用 Cua Driver 检查和操作桌面窗口，无需安装其独立 CLI 或应用。原生 npm 依赖在 DSH 主机进程内运行，提供 Cua Driver 自己的工具。截图通过持久化附件传给支持图像的模型。在 Linux 上，这些工具接入应用访问决策、显式系统输入确认和共享的电脑操作设置页。此实验性软件包会发布到 npm，需要启动主机的桌面权限，并且必须在组合配置中显式启用。
 
 ## 目录
 
@@ -34,13 +34,29 @@ kind: "package-reference"
 - name: '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native'
 ```
 
-此提供者没有配置字段。它加载 [package.json](package.json) 声明的确切 Cua Driver npm 版本，并采用其进程内默认配置。原生模块导入、运行时初始化、目录格式、工具重名或电脑操作注册冲突会使激活失败，并回滚所拥有的资源。注册的提供者名称为 `cua-driver-native`。
+此提供者加载 [package.json](package.json) 声明的确切 Cua Driver npm 版本，并采用其进程内默认配置。原生模块导入、运行时初始化、目录格式、工具重名或电脑操作注册冲突会使激活失败，并回滚所拥有的资源。注册的提供者名称为 `cua-driver-native`。它需要 `agents` 服务，并为共享权限页提供 `cuaAccess`。
+
+### 配置
+
+| 字段 | 默认值 | 行为 |
+|---|---|---|
+| `blockSystemInput` | 未设置 | 覆盖用户画像的系统鼠标和键盘设置。未设置时由 `ui-cua` 持有该项；两处都未设置时，显式系统输入保持禁止。 |
+| `requireSystemInputApproval` | `true` | 显式请求系统键盘或鼠标输入前，在每个存活会话询问一次。 |
+| `approvalTimeoutMs` | `30000` | 应用与系统输入确认的等待毫秒数；`false` 表示一直等待。只有挂载 `ui-cua` 的用户画像会应用该超时。 |
+| `allowedApps` | `[]` | 首次访问用户画像权限存储时导入的长期应用授权；每项需要 `id`（64 位小写十六进制）和 `name`。 |
+| `timeoutMs` | `30000` | 用户画像锁与操作的等待预算，毫秒。 |
+
+当组合提供 `profileContext` 和 `storageDomain` 时，用户画像权限存储会持久化应用决策；缺少它们时，决策只在进程生命周期内有效。
 
 挂载附件存储并使用明确声明支持图像输入的模型路由，才能接收截图。[MCP 结果适配器](../../mcp/mcp-client/README.zh.md) 负责图像接纳和诊断行为；模型无法接收图像时，程序调用方仍保留规范原始结果。调用采用 Cua Driver 上游的工具参数和结果。
 
 ### 主机要求
 
-原生依赖通过 npm 可选依赖提供各平台二进制文件，因此必须保留可选依赖安装。请向启动 DSH 的应用授予桌面权限；此提供者既不安装独立持有权限的应用，也不更改操作系统授权。原生运行时与主机共享进程，因此原生崩溃可能终止该进程。如果需要由独立的 Cua Driver 应用持有权限并执行操作，请使用[已安装的 MCP 提供者](../computer-use-cua-driver-mcp/README.zh.md)。
+原生依赖通过 npm 可选依赖提供各平台二进制文件，因此必须保留可选依赖安装。在 macOS 和 Windows 上，请向启动 DSH 的应用授予桌面权限；此提供者既不安装独立持有权限的应用，也不更改操作系统授权。在 Linux 上，电脑操作需要 X11 会话，并确保 AT-SPI 可访问性总线与 X11 输入注入可用；共享权限页会报告这些观测结果并对 Wayland 给出警告。原生运行时与主机共享进程，因此原生崩溃可能终止该进程。如果需要由独立的 Cua Driver 应用持有权限并执行操作，请使用[已安装的 MCP 提供者](../computer-use-cua-driver-mcp/README.zh.md)。
+
+### 应用与系统输入决策
+
+Cua Driver 工具按可影响的范围分组。发现和元数据工具直接执行，不额外询问。应用工具把 `pid`、`window_id`、`element_token` 和 `snapshot_id` 解析为应用身份，并在读取或控制该应用前要求应用访问决策；会话中的首次请求会显示电脑操作提示。桌面与系统工具、前台应用投递、剪贴板访问、桌面捕获以及未指定应用的浏览器工具需要允许系统鼠标和键盘输入，并在每个会话确认一次。委派的子代理不能使用系统输入。文件与配置工具仍受 DSH 工具审批和沙箱规则约束。
 
 ### 验证已安装的 SDK
 
@@ -64,10 +80,12 @@ env -u NODE_USE_ENV_PROXY DSH_COMPUTER_USE_NATIVE_E2E=1 node node_modules/vitest
 |---|---|
 | [src/index.ts](src/index.ts) | 原生运行时所有权、目录校验、工具注册和提供者指导文本 |
 | [src/error.ts](src/error.ts) | `CuaDriverError` 及其封闭代码列表 |
+| [src/linux-access.ts](src/linux-access.ts) | 工具授权分类、共享 `cuaAccess` 服务、应用授权与系统输入确认 |
+| [src/linux-apps.ts](src/linux-apps.ts) | Linux 进程、窗口、启动目标与快照令牌的身份解析 |
 
 工具定义复用现有 MCP 结果适配器。Cua Driver 的 JSON 目录决定 schema，其原始结果提供规范文本、结构化输出和图像字节。电脑操作服务只保存提供者名称并保证独占注册。
 
-原生调用被拒绝时抛出带 `CUA_DRIVER_FAILED` 的 `CuaDriverError`，保留 SDK 的消息并以其错误作为 `cause`；调用或提供者已取消时改为传播取消。原始结果不是 JSON 时抛出 `CUA_DRIVER_INVALID_RESULT`。结果中报告的上游工具拒绝仍由 MCP 结果适配器处理。
+原生调用被拒绝时抛出带 `CUA_DRIVER_FAILED` 的 `CuaDriverError`，保留 SDK 的消息并以其错误作为 `cause`；调用或提供者已取消时改为传播取消。原始结果不是 JSON 时抛出 `CUA_DRIVER_INVALID_RESULT`。无法解析目标应用的调用抛出 `CUA_DRIVER_TARGET_REQUIRED`；系统输入偏好禁止时抛出 `CUA_DRIVER_SYSTEM_INPUT_BLOCKED`。结果中报告的上游工具拒绝仍由 MCP 结果适配器处理。每次通过授权的原生调用都会上报 `cua/operation-submit`，并在已知时带上应用目标与输入路由。
 
 </details>
 
@@ -97,6 +115,8 @@ env -u NODE_USE_ENV_PROXY DSH_COMPUTER_USE_NATIVE_E2E=1 node node_modules/vitest
 Cua Driver native computer-use tools operate the host desktop. Discover the exact app and window, then get a fresh window snapshot before acting. Use element_token from that snapshot, or coordinates from its screenshot. A new snapshot of that window invalidates its earlier element tokens. Select either target or the legacy pid/window_id fields; do not combine them.
 
 Prefer background delivery. A refusal does not authorize a foreground retry. Verify the requested outcome from fresh state after an action; a delivered click alone does not prove the outcome. After cancellation, inspect current state before retrying because completed input is not rolled back. Other sessions and applications may change the same desktop.
+
+On Linux, an application tool asks for application access before reading or controlling that application; the first request in a Session shows a notice, then each application has its own decision. Desktop-scoped tools and foreground delivery require system mouse and keyboard input, which must be enabled in Computer Use settings and is approved per Session. Delegated subagents cannot use system input. A launch_app call that opens only URLs is a desktop operation.
 
 On macOS, cursor-overlay operations may return facility_unavailable even when screenshots and input work.
 ```
@@ -130,6 +150,8 @@ On macOS, cursor-overlay operations may return facility_unavailable even when sc
 此软件包保留上游驱动的平台和应用限制。
 
 - **主机权限与图形会话**——npm 安装不会授予桌面访问权限或创建图形会话。
+- **Linux 会话要求**——Linux 支持需要 X11，以及可用的 AT-SPI 可访问性总线和 X11 输入注入；暂不完整支持 Wayland 会话。共享权限页会显示观测到的状态。
+- **Linux 应用图标与不稳定回退**——Linux 提供者目前不上报应用图标；无法读取可执行路径的应用会使用基于 pid 的身份，该身份在重启后可能变化。
 - **原生光标覆盖层**——无界面的 macOS Node 主机可能对覆盖层操作返回 `facility_unavailable`，同时截图和后台输入仍可用。
 - **共享桌面**——此提供者不为某个 Session 预留窗口或完整工作流。其他调用方和应用可以在两次调用之间更改同一桌面。
 - **取消**——被取消的调用可能已经传入输入；重试前必须检查新状态。卸载时提供者等待 SDK 关闭，但不承诺回滚原生操作。

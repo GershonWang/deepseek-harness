@@ -23,6 +23,7 @@ import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import UserQuestions from '@deepseek-ai/dsh-user-questions'
 import * as NativeProvider from '../src/index.ts'
 import { resetFixture, screenshotBase64 } from './fixtures/cua-driver.ts'
 
@@ -78,6 +79,7 @@ it('loads from cordis.yml and logs the native screenshot before the next model r
     ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
     ['@deepseek-ai/dsh-computer-use', ComputerUseRegistry],
     ['@deepseek-ai/dsh-experimental-computer-use-cua-driver-native', NativeProvider],
+    ['@deepseek-ai/dsh-user-questions', UserQuestions],
   ])
   await writeFile(configPath, [...modules.keys()].flatMap(name => [
     `- name: '${name}'`,
@@ -98,6 +100,12 @@ it('loads from cordis.yml and logs the native screenshot before the next model r
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await context.loader.await()
   for (const entry of context.loader.entries()) await entry.fiber?.await()
+  context.on('user-questions/request', async request => ({
+    answers: request.questions.map(question => ({
+      id: question.id,
+      selected: [question.id === 'cua-first-use' ? 'Got it' : 'Allow for this session'],
+    })),
+  }))
   const model = new VisualModel()
   context.llm.registerAdapter(['native-fixture'], model)
   const agent = await context.agentLoop.create(brandString<SessionId>('native-loader'), { provider: 'native-fixture', model: 'vision' })

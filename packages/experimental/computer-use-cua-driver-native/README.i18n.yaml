@@ -9,8 +9,8 @@
   en: dd43792e8469264e
   zh: 25dfd4c4083df799
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/summary:
-  en: 00c3b5a33c17f35e
-  zh: 03b7d984edcab054
+  en: f819ce27d71d2eb9
+  zh: 9d75ea5cb1f8f967
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/table-of-contents:
   en: d152484eb41ac6b4
   zh: 725b47765ee8f30b
@@ -18,17 +18,23 @@
   en: b1d93e5d9cdefd2c
   zh: 26bf7c66a154e831
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/use-this-package/minimal-configuration:
-  en: 5dc426f9c8d17959
-  zh: 402fc48b02be911a
+  en: 9600799ba0654d42
+  zh: 918543a5476264b9
+/deepseek-ai-dsh-experimental-computer-use-cua-driver-native/use-this-package/configuration:
+  en: b30966991824fc63
+  zh: 2b559fd7223a299d
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/use-this-package/host-requirements:
-  en: 5b907271715ce730
-  zh: 21b71f9ce6e6dafd
+  en: 9f7d369182f0a328
+  zh: 6d70164e3344eb8d
+/deepseek-ai-dsh-experimental-computer-use-cua-driver-native/use-this-package/application-and-system-input-decisions:
+  en: ca0009331077dd2e
+  zh: 37fd1725ce24afa2
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/use-this-package/verify-the-installed-sdk:
   en: c3022cbadb94589b
   zh: b426ea3dbeafd352
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/understand-the-implementation:
-  en: 2affc3aae95c8e1b
-  zh: 392fa0f65037e291
+  en: 0447fb26dd7d14d5
+  zh: a610315cbff90a0c
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/further-exploration:
   en: d24023319ead888c
   zh: ab28be480aced0a9
@@ -63,8 +69,8 @@
   en: dd4780c267daf1a6
   zh: 6502c0437085b37f
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/known-limitations-and-deferred-work:
-  en: 2a2a4b83ca83b5e0
-  zh: 32ca00d0ac9a30a5
+  en: 12d89271ad02a514
+  zh: ec117f5afb3fbd28
 /deepseek-ai-dsh-experimental-computer-use-cua-driver-native/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

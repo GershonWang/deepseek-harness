@@ -8,13 +8,18 @@ import { systemInputControlPrompt } from './system-input-locales.ts'
 
 /** Access is scoped to the live Session and never grants application access. */
 export class SystemInputControl {
-  private readonly decisions = new WeakMap<Agent, boolean | 'asking'>()
+  private decisions = new WeakMap<Agent, boolean | 'asking'>()
 
   constructor(
     private readonly ctx: Context,
     private readonly requireApproval: boolean,
     private readonly approvalTimeoutMs?: number,
   ) {}
+
+  /** 清除所有会话的进程内系统输入决定，让后续请求重新询问。 */
+  reset(): void {
+    this.decisions = new WeakMap()
+  }
 
   /**
    * Select the per-call route and any approval required before dispatch.

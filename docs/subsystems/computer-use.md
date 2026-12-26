@@ -6,7 +6,7 @@ Computer use lets a model observe and operate the local desktop through a config
 
 [Computer Use](../../packages/computer-use/cua/README.md) is available on macOS, Windows, and Linux (through the experimental Cua Driver native provider) and on by default. Turn it on or off with the **Computer use** switch under **Plugins → Built-in plugin settings**.
 
-Both native providers use the [shared CUA library](../../packages/computer-use/cua/README.md#use-this-package) to check configured and saved application grants. When a decision is needed, the library asks the user through User Questions.
+The macOS, Windows, and Linux providers use the [shared CUA library](../../packages/computer-use/cua/README.md#use-this-package) to check configured and saved application grants. When a decision is needed, the library asks the user through User Questions.
 
 The CUA provider owns `ctx.cuaAccess` for system-permission status, explicit system requests, application revocation, live Session application streaming, and per-Session application icon lookup. Its [permission page](../../packages/computer-use/cua/README.md) projects permission controls, and the Session panel displays its live application activity; app/window operations enforce the provider's consent policy before dispatch.
 
@@ -16,7 +16,7 @@ Host plugins observe CUA operations through the [`cua/*` events](#cua-events). `
 |---|---|
 | `CuaApplicationId`, `CuaApplicationGrant` | A platform-provided application identity and its displayed saved decision. |
 | `CuaSystemPermission` | Accessibility or Screen Recording, selected by the human. |
-| `CuaPermissionProcess`, `CuaSystemPermissionState` | Native access observations tagged `darwin` or `windows`, with the helper’s name and path when available. macOS includes permission checks, numeric helper and parent PIDs, and responsible-application metadata when available (falling back to the helper’s own bundle); Windows includes desktop lock, capture availability and elevation status, and omits the helper PID. |
+| `CuaPermissionProcess`, `CuaSystemPermissionState` | Native access observations tagged `darwin`, `windows`, or `linux`, with the helper’s name and path when available. macOS includes permission checks, numeric helper and parent PIDs, and responsible-application metadata when available (falling back to the helper’s own bundle); Windows includes desktop lock, capture availability and elevation status, and omits the helper PID; Linux reports whether X11, XSendEvent, AT-SPI, and Wayland observations are available. |
 | `CuaApplicationState` | Saved grants, refused applications, and whether persistence is available. Session-only grants remain internal to the provider. System observations and application icons are queried separately so the page can display each result as it arrives. |
 | `CuaSessionApp`, `CuaSessionAppStatus` | One live application operated by a Session or its subagents through window or `launchApp` operations (`appId`, `appName`, `lastUsedAt`, `status`). `status` is `running` while an operating Session whose handle has not closed acted on it within 60 seconds and is currently running, `done` while an active handle exists otherwise, and `inactive` once no active handle remains. |
 

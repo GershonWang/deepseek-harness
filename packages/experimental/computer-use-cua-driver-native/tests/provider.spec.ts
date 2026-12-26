@@ -1,45 +1,53 @@
 /** Native SDK lifecycle and catalog behavior without desktop access. */
-import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
-import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ComputerUseProviderName } from '@deepseek-ai/dsh-computer-use/types'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import UserQuestions from '@deepseek-ai/dsh-user-questions'
 import * as NativeProvider from '../src/index.ts'
 import { catalog, fixture, resetFixture } from './fixtures/cua-driver.ts'
 
 vi.mock('@trycua/cua-driver', async () => import('./fixtures/cua-driver.ts'))
 
 let ctx: Context
+let agent: Agent
 
 beforeEach(async () => {
   resetFixture()
   ctx = new Context()
   await ctx.plugin(ComputerUseRegistry)
-  await ctx.plugin(PersistedSessionDataService)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  await ctx.plugin(NativeToolRegistry)
+  await mountAgentLoopTestDependencies(ctx)
+  const harness = await mountAgentLoopTestHarness(ctx)
+  await ctx.plugin(UserQuestions)
+  ctx.on('user-questions/request', async request => ({
+    answers: request.questions.map(question => ({
+      id: question.id,
+      selected: [question.id === 'cua-first-use' ? 'Got it' : 'Allow for this session'],
+    })),
+  }))
+  agent = await harness.create(brandString<SessionId>('native-provider-test'))
 })
 
 afterEach(async () => {
   await ctx.fiber.dispose()
 })
 
-function execute(rawName: string, args: Record<string, unknown> = {}) {
+function execute(rawName: string, args: Record<string, unknown> = {}, signal = new AbortController().signal) {
   return executeToolFixture(ctx, {
+    agent,
     name: `cua_driver_native__${rawName}`,
     callId: brandString<ToolCallId>('native-test'),
     arguments: args,
-    signal: new AbortController().signal,
+    signal,
   })
 }
 
@@ -51,7 +59,7 @@ describe('Cua Driver native provider', () => {
     expect(ctx.tools.getAll().map(tool => tool.name)).toEqual(catalog.tools.map(tool => `cua_driver_native__${tool.name}`))
     const result = await execute('click', { pid: 9, window_id: 7 })
     expect(result.isError).toBe(false)
-    expect(fixture.calls).toMatchObject([{ name: 'click', args: { pid: 9, window_id: 7 } }])
+    expect(fixture.calls).toContainEqual(expect.objectContaining({ name: 'click', args: { pid: 9, window_id: 7 } }))
     await fiber.dispose()
     expect(ctx.tools.getAll()).toEqual([])
     expect(ctx.computerUse.providerName).toBeUndefined()
@@ -121,6 +129,7 @@ describe('Cua Driver native provider', () => {
     await ctx.plugin(NativeProvider)
     const controller = new AbortController()
     const result = executeToolFixture(ctx, {
+      agent,
       name: 'cua_driver_native__click', callId: brandString<ToolCallId>('native-cancel'), arguments: { pid: 9, window_id: 7 }, signal: controller.signal,
     })
     await called.promise
@@ -131,9 +140,9 @@ describe('Cua Driver native provider', () => {
   it('classifies a native result that is not JSON', async () => {
     fixture.rawJson = '{not json'
     await ctx.plugin(NativeProvider)
-    const result = await execute('click', { pid: 9, window_id: 7 })
+    const result = await execute('check_permissions')
     expect(result.error?.info).toEqual({ name: 'CuaDriverError', code: 'CUA_DRIVER_INVALID_RESULT' })
-    expect(result.content).toEqual([{ type: 'text', text: 'Error: Cua Driver tool "click" returned a result that is not JSON' }])
+    expect(result.content).toEqual([{ type: 'text', text: 'Error: Cua Driver tool "check_permissions" returned a result that is not JSON' }])
   })
 
   it('leaves an unrelated tool running when the native provider unloads', async () => {

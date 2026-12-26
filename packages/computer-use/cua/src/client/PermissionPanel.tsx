@@ -277,9 +277,34 @@ function systemReady(system: CuaSystemPermissionState): boolean {
   switch (system.platform) {
     case 'darwin': return system.accessibility && system.screenRecording
     case 'windows': return system.sessionLocked === false && system.captureAvailable
+    case 'linux': return system.x11 && system.xsendEvent && system.atspi
     /* v8 ignore next -- Native permission responses validate the closed platform union. */
     default: return assertNever(system)
   }
+}
+
+/** Linux 环境状态：没有系统授权弹窗，只展示当前会话是否满足操作条件。 */
+function LinuxEnvironment({ system, t }: Pick<PermissionProps, 't'> & {
+  system: Extract<CuaSystemPermissionState, { platform: 'linux' }>
+}) {
+  const rows = [
+    { key: 'linuxAtspi', available: system.atspi },
+    { key: 'linuxX11', available: system.x11 && system.xsendEvent },
+  ] as const
+  return <>
+    {system.wayland && <NoticeBox tone="warn" role="note"
+      title={t('linuxWaylandTitle')} body={t('linuxWaylandNotice')} />}
+    <div className={css.card} data-cua-linux-environment>
+      {rows.map(row => <div className={css.permission} key={row.key} role="group" aria-label={t(row.key)}>
+        <div><strong>{t(row.key)}</strong></div>
+        <span>{t(row.available ? 'linuxAvailable' : 'linuxUnavailable')}</span>
+      </div>)}
+      <div className={css.permission} role="group" aria-label={t('linuxSession')}>
+        <div><strong>{t('linuxSession')}</strong></div>
+        <span>{t(system.wayland ? 'linuxSessionWayland' : 'linuxSessionX11')}</span>
+      </div>
+    </div>
+  </>
 }
 
 /** @param props Host observation and explicit user actions. @returns Permission controls without automatic system prompts. */
@@ -298,6 +323,7 @@ export function PermissionPanel(props: PermissionPanelProps) {
   const loading = observed === null && (state.system.error === null || platformPending)
   const mac = observed?.platform === 'darwin' ? observed : null
   const win = observed?.platform === 'windows' ? observed : null
+  const linux = observed?.platform === 'linux' ? observed : null
   const application = state.system.error !== null ? undefined : mac?.launchApplication
   // An unidentified platform outranks the native query failure because the page cannot tell which guidance applies.
   const providerError = observed === null ? state.windowsProvider.error : null
@@ -311,23 +337,24 @@ export function PermissionPanel(props: PermissionPanelProps) {
     {!windows && <>
       <div className={css.guidance} data-cua-guidance>
         <IntroParagraph t={t} />
+        {linux !== null && <p>{t('linuxInstructions')}</p>}
         <p>{t('ptcRecommendation')}</p>
       </div>
-      <section className={css.panel} aria-label={t('title')}>
-        <h3>{t('title')}</h3>
+      <section className={css.panel} aria-label={linux === null ? t('title') : t('linuxEnvironmentTitle')}>
+        <h3>{linux === null ? t('title') : t('linuxEnvironmentTitle')}</h3>
         {state.system.error !== null && !platformPending && <NoticeBox tone="danger" role="alert"
           title={providerError === null
             ? t('queryFailed', { message: state.system.error })
             : t('providerLookupFailed', { message: providerError })}
           body={t('queryFailedHint')}
           action={<Button size="sm" variant="outline" disabled={busy} onClick={refresh}>{t('retry')}</Button>} />}
-        {(observed !== null || loading) && <p
+        {linux === null && (observed !== null || loading) && <p
           className={observed === null ? css.pendingHint : undefined}
           aria-hidden={observed === null || undefined}
         >
           {t('permissionsIntro')}
         </p>}
-        <div className={css.card}>
+        {linux !== null ? <LinuxEnvironment system={linux} t={t} /> : <div className={css.card}>
           {mac === null ? <UnknownStatus loading={loading} t={t} />
             : (['accessibility', 'screenRecording'] as const).map(permission => <div className={css.permission} key={permission}
               role="group" aria-label={t(permission)}>
@@ -339,7 +366,7 @@ export function PermissionPanel(props: PermissionPanelProps) {
                 granted={state.system.error !== null ? null : mac[permission]}
                 busy={busy} request={props.request} openSettings={props.openSettings} t={t} />
             </div>)}
-        </div>
+        </div>}
       </section>
     </>}
     <PreferencesSection {...props} />
@@ -375,14 +402,17 @@ export function PermissionSetup({ t, refresh, useCuaPermissions, onDismiss, onOp
     && systemReady(state.value)
   useEffect(() => { if (ready && !state.busy) onDismiss() }, [ready, state.busy, onDismiss])
   return <Modal open={!ready && (state.value !== null || (!state.busy && state.error !== null))}
-    title={t(state.value?.platform === 'windows' ? 'windowsSetupTitle' : 'setupTitle')} closeLabel={t('close')} onClose={onDismiss}
+    title={t(state.value?.platform === 'windows' ? 'windowsSetupTitle'
+      : state.value?.platform === 'linux' ? 'linuxSetupTitle' : 'setupTitle')} closeLabel={t('close')} onClose={onDismiss}
     footer={<>
       <Button variant="ghost" onClick={onDismiss}>{t('later')}</Button>
       <Button variant="primary" data-modal-autofocus onClick={onOpenDetails}>{t('openSetup')}</Button>
     </>}>
-    <p>{t(state.error !== null ? 'setupQueryFailed' : state.value?.platform !== 'windows' ? 'setupBody'
-      : state.value.sessionLocked === null ? 'windowsSessionUnknown'
-        : state.value.sessionLocked ? 'windowsSetupBody' : 'windowsCaptureUnavailable')}</p>
+    <p>{t(state.error !== null ? 'setupQueryFailed'
+      : state.value?.platform === 'linux' ? 'linuxSetupBody'
+        : state.value?.platform !== 'windows' ? 'setupBody'
+          : state.value.sessionLocked === null ? 'windowsSessionUnknown'
+            : state.value.sessionLocked ? 'windowsSetupBody' : 'windowsCaptureUnavailable')}</p>
   </Modal>
 }
 

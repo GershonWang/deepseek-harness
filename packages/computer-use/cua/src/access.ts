@@ -51,6 +51,8 @@ const systemPermissions = z.discriminatedUnion('platform', [z.object({
 }), z.object({
   platform: z.literal('windows'), sessionLocked: z.boolean().nullable(), captureAvailable: z.boolean(),
   elevated: z.boolean(), helper: permissionProcess,
+}), z.object({
+  platform: z.literal('linux'), x11: z.boolean(), xsendEvent: z.boolean(), atspi: z.boolean(), wayland: z.boolean(),
 })])
 
 declare module '@deepseek-ai/cordis' {

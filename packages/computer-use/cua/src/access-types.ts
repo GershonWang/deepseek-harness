@@ -43,6 +43,16 @@ export type CuaSystemPermissionState = {
   captureAvailable: boolean
   elevated: boolean
   helper: Omit<CuaPermissionProcess, 'pid'>
+} | {
+  platform: 'linux'
+  /** X11 显示会话是否可用。 */
+  x11: boolean
+  /** XSendEvent 输入注入是否可用。 */
+  xsendEvent: boolean
+  /** 可访问性总线（AT-SPI）是否可达。 */
+  atspi: boolean
+  /** 当前是否为 Wayland 会话。 */
+  wayland: boolean
 }
 /** Saved grants and denied applications, independent of native permission checks and icons. */
 export interface CuaApplicationState {

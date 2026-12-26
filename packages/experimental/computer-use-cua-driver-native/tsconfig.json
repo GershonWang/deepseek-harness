@@ -8,11 +8,14 @@
   "references": [
     { "path": "../../util/brand" },
     { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/loader" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../computer-use/computer-use" },
     { "path": "../../core/tools" },
     { "path": "../../core/system-prompt" },
     { "path": "../../util/error" },
-    { "path": "../../mcp/mcp-client" }
+    { "path": "../../mcp/mcp-client" },
+    { "path": "../../computer-use/cua/tsconfig.host.json" },
+    { "path": "../../core/agent" }
   ]
 }

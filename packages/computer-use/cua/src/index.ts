@@ -33,7 +33,14 @@ import type {} from '@deepseek-ai/dsh-ptc-runtime'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
-export { CuaAccess } from './access.ts'
+export { ApplicationAuthorizationResult, CuaAccess } from './access.ts'
+export { ApplicationAccess, type ApplicationAccessClient } from './application-access.ts'
+export { CuaPermissionStore } from './permission-store.ts'
+export { SystemInputControl } from './system-input.ts'
+export type {
+  CuaApplicationGrant, CuaApplicationId, CuaApplicationState, CuaSystemPermission, CuaSystemPermissionState,
+} from './access-types.ts'
+export type { CuaAppHandle } from './types.ts'
 export type { CuaCompanionLauncher, CuaOperationInput, CuaOperationPrepareEvent, CuaOperationSubmitEvent, CuaStartupCapabilities } from './types.ts'
 export type { CuaPrograms } from './tool-registration.ts'
 

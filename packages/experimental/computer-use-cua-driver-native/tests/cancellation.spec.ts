@@ -14,6 +14,7 @@ import { LlmAdapter, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
+import UserQuestions from '@deepseek-ai/dsh-user-questions'
 import * as NativeProvider from '../src/index.ts'
 import { fixture, resetFixture } from './fixtures/cua-driver.ts'
 
@@ -27,6 +28,13 @@ beforeEach(async () => {
   ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(ComputerUseRegistry)
+  await ctx.plugin(UserQuestions)
+  ctx.on('user-questions/request', async request => ({
+    answers: request.questions.map(question => ({
+      id: question.id,
+      selected: [question.id === 'cua-first-use' ? 'Got it' : 'Allow for this session'],
+    })),
+  }))
   root = await mkdtemp(join(tmpdir(), 'dsh-native-cancellation-'))
   await ctx.plugin(LocalAttachmentStore, { dshHome: root })
 })

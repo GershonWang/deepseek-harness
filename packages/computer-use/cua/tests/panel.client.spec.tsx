@@ -412,6 +412,32 @@ it('shows both permissions as allowed without a redundant macOS footer', () => {
   expect(screen.getByText(en.permissionsIntro)).toBeTruthy()
 })
 
+it('shows Linux environment status without macOS or Windows permission rows', () => {
+  const f = fixture()
+  render(<PermissionPanel {...f.props} />)
+  f.publish(observe({ ...value, system: {
+    platform: 'linux', x11: true, xsendEvent: false, atspi: true, wayland: true,
+  } }))
+  const environment = screen.getByRole('region', { name: en.linuxEnvironmentTitle })
+  expect(within(environment).getByRole('group', { name: en.linuxAtspi }).textContent).toContain(en.linuxAvailable)
+  expect(within(environment).getByRole('group', { name: en.linuxX11 }).textContent).toContain(en.linuxUnavailable)
+  expect(within(environment).getByRole('group', { name: en.linuxSession }).textContent).toContain('Wayland')
+  expect(screen.getByRole('note').textContent).toContain(en.linuxWaylandTitle)
+  expect(screen.queryByText(en.permissionsIntro)).toBeNull()
+  expect(within(environment).queryByRole('group', { name: en.accessibility })).toBeNull()
+  expect(screen.getByText(en.linuxInstructions)).toBeTruthy()
+})
+
+it('describes Linux desktop requirements in the setup dialog', () => {
+  const f = fixture()
+  render(<PermissionSetup {...f.props} onDismiss={vi.fn()} onOpenDetails={vi.fn()} />)
+  f.publish(observe({ ...value, system: {
+    platform: 'linux', x11: true, xsendEvent: true, atspi: false, wayland: false,
+  } }))
+  expect(screen.getByRole('dialog', { name: en.linuxSetupTitle })).toBeTruthy()
+  expect(screen.getByText(en.linuxSetupBody)).toBeTruthy()
+})
+
 
 it('keeps system permissions visible before the first permission response', () => {
   const f = fixture()

@@ -8,7 +8,7 @@ import { UserQuestionError, type AskUserQuestionAnswer } from '@deepseek-ai/dsh-
 import { z } from 'zod'
 import { applicationAccessDisplay, sessionApplicationAccessDisplay } from './locales.ts'
 import { CUA_FIRST_USE_MACOS_DETAIL, CUA_FIRST_USE_QUESTION } from './first-use.ts'
-import { NativeError, type NativeClient } from './native-client.ts'
+import { NativeError } from './native-client.ts'
 import type { CuaAppHandle } from './types.ts'
 import type { CuaApplicationGrant, CuaApplicationId } from './application-types.ts'
 import type { CuaApplicationState } from './access-types.ts'
@@ -16,6 +16,27 @@ import { CuaPermissionStore, type ApplicationPermission, type PermissionTransact
 import { ApplicationAttributes, applicationAttributes, matchingApplications, type ApplicationIdentity } from './application-identity.ts'
 
 const FIRST_USE_DISMISSED = Symbol('cua-first-use-dismissed')
+
+/**
+ * ApplicationAccess 需要的客户端能力。
+ *
+ * 共享原生提供方传入 NativeClient；没有原生 helper 的提供方（例如 Linux 的
+ * Cua Driver）可以传入只负责句柄失效通知的轻量适配器，复用同一套授权流程。
+ */
+export interface ApplicationAccessClient {
+  /** 客户端是否已失效；失效后其句柄不能再用于授权操作。 */
+  readonly disposed: boolean
+  /**
+   * 订阅客户端失效通知。
+   * @param listener 客户端失效时调用的监听器。
+   * @returns 移除监听的函数。
+   */
+  onFailed(listener: () => void): () => void
+  /** 释放客户端持有的资源。 */
+  dispose(): Promise<void>
+  /** 使客户端及其全部句柄失效。 */
+  invalidate(): void
+}
 
 /** Native identity admission occurs before any application observation or input. */
 export const ApplicationAuthorizationResult = z.object({
@@ -50,7 +71,7 @@ interface PendingSelection {
 }
 interface ActiveOperation {
   agent: Agent
-  client: NativeClient
+  client: ApplicationAccessClient
   identity: CuaApplicationGrant
   controller: AbortController
   done: PromiseWithResolvers<void>
@@ -58,7 +79,7 @@ interface ActiveOperation {
 
 /** Owns application consent and enforces saved allow/deny decisions across sessions. */
 export class ApplicationAccess {
-  private readonly clients = new Map<NativeClient, ClientSelections>()
+  private readonly clients = new Map<ApplicationAccessClient, ClientSelections>()
   private readonly active = new Set<ActiveOperation>()
   private readonly selections = new Map<Agent['id'], Map<CuaApplicationId, PendingSelection>>()
   private readonly lifetime = new AbortController()
@@ -294,7 +315,7 @@ export class ApplicationAccess {
    * @returns Completion after consent. Concurrent selections under a saved grant reuse one session revision.
    * Refusals reject before launch, AX, screenshots, or input.
    */
-  async select(agent: Agent, client: NativeClient, handle: CuaAppHandle,
+  async select(agent: Agent, client: ApplicationAccessClient, handle: CuaAppHandle,
     identity: z.infer<typeof ApplicationAuthorizationResult>, signal: AbortSignal, icon?: string,
     legacyPersistable?: boolean, attended = false): Promise<void> {
     const allowSavedGrants = legacyPersistable !== false
@@ -464,7 +485,7 @@ export class ApplicationAccess {
    * @param prepare Optional interactive preparation outside the application lock. Dispatch rechecks access after it settles.
    * @returns The native result, with no implicit retry after consent or cancellation.
    */
-  async run<T>(client: NativeClient, handle: CuaAppHandle, signal: AbortSignal,
+  async run<T>(client: ApplicationAccessClient, handle: CuaAppHandle, signal: AbortSignal,
     dispatch: (signal: AbortSignal) => Promise<T>, prepare?: (signal: AbortSignal) => Promise<void>): Promise<T> {
     const { agent, selected, lifetime, requireAccess } = this.authorizedHandle(client, handle, signal)
     if (prepare) {
@@ -486,7 +507,7 @@ export class ApplicationAccess {
    * @param read Read-only cache query, cancelled on local revocation.
    * @returns The result while the original grant remains valid.
    */
-  async readCached<T>(client: NativeClient, handle: CuaAppHandle, signal: AbortSignal,
+  async readCached<T>(client: ApplicationAccessClient, handle: CuaAppHandle, signal: AbortSignal,
     read: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const { agent, selected, lifetime, requireAccess } = this.authorizedHandle(client, handle, signal)
     return this.withOperation(agent, client, selected.identity, lifetime, async (authorized) => {
@@ -503,11 +524,11 @@ export class ApplicationAccess {
    * @param handle Selected application.
    * @returns The application identity and native presentation for the selected handle, or undefined for an unselected handle.
    */
-  selectedApplication(client: NativeClient, handle: CuaAppHandle): CuaApplicationGrant | undefined {
+  selectedApplication(client: ApplicationAccessClient, handle: CuaAppHandle): CuaApplicationGrant | undefined {
     return this.clients.get(client)?.handles.get(handle)?.identity
   }
 
-  private authorizedHandle(client: NativeClient, handle: CuaAppHandle, signal: AbortSignal) {
+  private authorizedHandle(client: ApplicationAccessClient, handle: CuaAppHandle, signal: AbortSignal) {
     const state = this.clients.get(client)
     const selected = state?.handles.get(handle)
     if (!state || !selected) throw new NativeError('APP_ACCESS_REQUIRED', 'Select the application with getApp and obtain user consent before reading or controlling it')
@@ -560,7 +581,7 @@ export class ApplicationAccess {
     }
   }
 
-  private async withOperation<T>(agent: Agent, client: NativeClient, identity: CuaApplicationGrant, signal: AbortSignal,
+  private async withOperation<T>(agent: Agent, client: ApplicationAccessClient, identity: CuaApplicationGrant, signal: AbortSignal,
     dispatch: (signal: AbortSignal, operation: ActiveOperation) => Promise<T>): Promise<T> {
     const operation = { agent, client, identity, controller: new AbortController(), done: Promise.withResolvers<void>() }
     this.active.add(operation)
@@ -622,7 +643,7 @@ export class ApplicationAccess {
     currentOperation: ActiveOperation,
     recordSelf = true,
   ): Promise<void> {
-    const clients = new Set<NativeClient>()
+    const clients = new Set<ApplicationAccessClient>()
     const operations = new Set<ActiveOperation>()
     const members = new Set<CuaApplicationId>([identity.id])
     let complete = false
@@ -682,7 +703,7 @@ export class ApplicationAccess {
   }
   private abortMember(
     id: CuaApplicationId,
-    clients: Set<NativeClient>,
+    clients: Set<ApplicationAccessClient>,
     operations: Set<ActiveOperation>,
     agent?: Agent,
     exclude?: ActiveOperation,
@@ -702,7 +723,7 @@ export class ApplicationAccess {
     if (clients.size > 0) this.notifyHandlesChanged()
   }
   private invalidate(id: CuaApplicationId, agent: Agent): void {
-    const clients = new Set<NativeClient>()
+    const clients = new Set<ApplicationAccessClient>()
     this.abortMember(id, clients, new Set(), agent)
     for (const client of clients) client.invalidate()
   }

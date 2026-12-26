@@ -6,15 +6,18 @@
 import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { CuaConfigFields } from '@deepseek-ai/dsh-cua/config'
 import type { ComputerUseProviderName } from '@deepseek-ai/dsh-computer-use/types'
 import { createMcpToolDefinition } from '@deepseek-ai/dsh-mcp-client'
 import { z } from 'zod'
 import type { CuaDriver as NativeDriver } from '@trycua/cua-driver'
+import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-computer-use'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
 import { CuaDriverError } from './error.ts'
 import { importCuaDriver } from './asar-runtime.ts'
+import { LinuxCuaAccess, type LinuxCuaAccessConfig } from './linux-access.ts'
 
 export { CuaDriverError, type CuaDriverErrorCode } from './error.ts'
 
@@ -22,10 +25,19 @@ export { CuaDriverError, type CuaDriverErrorCode } from './error.ts'
 export const name = 'experimental-computer-use-cua-driver-native'
 
 /** Services required before the native runtime can publish tools. */
-export const inject = ['computerUse', 'tools', 'systemPrompt']
+export const inject = ['computerUse', 'tools', 'systemPrompt', 'agents']
 
-/** The native provider uses the installed SDK's same-process defaults. */
-export const Config = Schema.object({})
+/** Linux Cua Driver 的授权、系统输入与画像配置。 */
+export interface Config extends LinuxCuaAccessConfig {}
+
+/** 校验 CUA 工具授权、系统输入门槛与画像存储相关配置。 */
+export const Config = Schema.object({
+  blockSystemInput: CuaConfigFields.blockSystemInput,
+  requireSystemInputApproval: CuaConfigFields.requireSystemInputApproval,
+  approvalTimeoutMs: CuaConfigFields.approvalTimeoutMs,
+  allowedApps: CuaConfigFields.allowedApps,
+  timeoutMs: CuaConfigFields.timeoutMs,
+}) satisfies Schema<Record<string, unknown>, Config>
 
 const ToolCatalog = z.object({
   tools: z.array(z.object({
@@ -43,19 +55,37 @@ const GUIDANCE = `Cua Driver native computer-use tools operate the host desktop.
 
 Prefer background delivery. A refusal does not authorize a foreground retry. Verify the requested outcome from fresh state after an action; a delivered click alone does not prove the outcome. After cancellation, inspect current state before retrying because completed input is not rolled back. Other sessions and applications may change the same desktop.
 
+On Linux, an application tool asks for application access before reading or controlling that application; the first request in a Session shows a notice, then each application has its own decision. Desktop-scoped tools and foreground delivery require system mouse and keyboard input, which must be enabled in Computer Use settings and is approved per Session. Delegated subagents cannot use system input. A launch_app call that opens only URLs is a desktop operation.
+
 On macOS, cursor-overlay operations may return facility_unavailable even when screenshots and input work.`
 
 /**
  * Own one native runtime and expose its catalog through the MCP result adapter.
  * Startup failures roll back every registration. Unload removes tools, aborts
  * calls and image admission, awaits settlement and SDK shutdown, then releases computer use.
- * @param ctx - context providing the exclusive registration and tool services.
+ * @param ctx - context providing the exclusive registration, Agent, and tool services.
+ * @param config - validated authorization, system-input, and profile settings.
  * @returns after native import, runtime creation, and tool discovery complete.
  */
-export async function apply(ctx: Context): Promise<void> {
+export async function apply(ctx: Context, config: Config): Promise<void> {
   const lifetime = new AbortController()
   const pending = new Set<Promise<unknown>>()
   let driver: NativeDriver | undefined
+  const callDriverTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
+    if (driver === undefined) throw new CuaDriverError(`Cua Driver runtime is not available for tool "${name}"`, 'CUA_DRIVER_FAILED')
+    signal.throwIfAborted()
+    const result = await driver.callTool(name, JSON.stringify(args), { signal }).catch((error: unknown) => {
+      signal.throwIfAborted()
+      throw new CuaDriverError(error instanceof Error ? error.message : String(error), 'CUA_DRIVER_FAILED', { cause: error })
+    })
+    signal.throwIfAborted()
+    try {
+      return JSON.parse(result.rawJson) as unknown
+    } catch (error) {
+      throw new CuaDriverError(`Cua Driver tool "${name}" returned a result that is not JSON`, 'CUA_DRIVER_INVALID_RESULT', { cause: error })
+    }
+  }
+  const access = new LinuxCuaAccess(ctx, config, callDriverTool)
   // Cordis announces disposal before it awaits asynchronous plugin startup.
   ctx.on('internal/plugin', (fiber) => {
     if (fiber === ctx.fiber && fiber.uid === null) lifetime.abort()
@@ -114,16 +144,8 @@ export async function apply(ctx: Context): Promise<void> {
         async call(args, execution) {
           const combined = AbortSignal.any([execution.signal, lifetime.signal])
           combined.throwIfAborted()
-          const result = await activeDriver.callTool(tool.name, JSON.stringify(args), { signal: combined }).catch((error: unknown) => {
-            combined.throwIfAborted()
-            throw new CuaDriverError(error instanceof Error ? error.message : String(error), 'CUA_DRIVER_FAILED', { cause: error })
-          })
-          combined.throwIfAborted()
-          try {
-            return JSON.parse(result.rawJson) as unknown
-          } catch (error) {
-            throw new CuaDriverError(`Cua Driver tool "${tool.name}" returned a result that is not JSON`, 'CUA_DRIVER_INVALID_RESULT', { cause: error })
-          }
+          return access.execute(tool.name, args, execution, combined,
+            (driverArgs, signal) => callDriverTool(tool.name, driverArgs, signal))
         },
       })
       inner.tools.register(definition)

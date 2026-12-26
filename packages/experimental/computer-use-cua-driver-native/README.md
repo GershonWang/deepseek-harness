@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use Cua Driver to inspect and operate desktop windows without installing its separate CLI or application. The native npm dependency runs inside the DSH host and exposes Cua Driver's own tools. Screenshots reach image-capable models through durable attachments. This published experimental package requires the launching host's desktop permissions and remains an explicit composition choice.
+Use Cua Driver to inspect and operate desktop windows without installing its separate CLI or application. The native npm dependency runs inside the DSH host and exposes Cua Driver's own tools. Screenshots reach image-capable models through durable attachments. Application access decisions, explicit system input approval, and the shared Computer Use settings page apply to these tools on Linux. This published experimental package requires the launching host's desktop permissions and remains an explicit composition choice.
 
 ## Table of Contents
 
@@ -34,13 +34,29 @@ Mount the provider in a composition that already supplies the tool registry and 
 - name: '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native'
 ```
 
-The provider has no configuration fields. It loads the exact Cua Driver npm version declared in [package.json](package.json) and uses its same-process defaults. Native import, runtime initialization, malformed catalog, duplicate tool name, or occupied computer-use registration failures reject activation and roll back owned resources. The registered provider name is `cua-driver-native`.
+The provider loads the exact Cua Driver npm version declared in [package.json](package.json) and uses its same-process defaults. Native import, runtime initialization, malformed catalog, duplicate tool name, or occupied computer-use registration failures reject activation and roll back owned resources. The registered provider name is `cua-driver-native`. It requires the `agents` service and provides `cuaAccess` for the shared permission page.
+
+### Configuration
+
+| Field | Default | Behavior |
+|---|---|---|
+| `blockSystemInput` | unset | Overrides the profile's system mouse and keyboard setting. When unset, `ui-cua` owns the setting; with neither source, explicit system input remains blocked. |
+| `requireSystemInputApproval` | `true` | Ask once per live Session before explicitly requested system keyboard or mouse input. |
+| `approvalTimeoutMs` | `30000` | Application and system-input approval prompt timeout in milliseconds; `false` waits indefinitely. Only profiles that mount `ui-cua` apply the timeout. |
+| `allowedApps` | `[]` | Saved application grants to import on the first access to the profile permission store. Each entry needs an `id` (64 lowercase hex characters) and `name`. |
+| `timeoutMs` | `30000` | Profile lock and operation wait budget in milliseconds. |
+
+The profile permission store persists application decisions when the composition provides `profileContext` and `storageDomain`; without them, decisions last for the process lifetime.
 
 Use an attachment store and a model route that explicitly declares image input to receive screenshots. The [MCP result adapter](../../mcp/mcp-client/README.md) owns image admission and diagnostic behavior; programmatic callers retain the canonical raw result when a model cannot receive its images. Calls use Cua Driver's upstream tool parameters and results.
 
 ### Host requirements
 
-The native dependency supplies platform binaries through npm optional dependencies. Keep optional dependencies enabled. Grant desktop permissions to the application that launches DSH; this provider neither installs a permission-owning app nor changes OS grants. The native runtime shares the host process, so native crashes can terminate that process. Use the [installed MCP provider](../computer-use-cua-driver-mcp/README.md) when the separate Cua Driver application should own permissions and execution.
+The native dependency supplies platform binaries through npm optional dependencies. Keep optional dependencies enabled. On macOS and Windows, grant desktop permissions to the application that launches DSH; this provider neither installs a permission-owning app nor changes OS grants. On Linux, computer use requires an X11 session with the AT-SPI accessibility bus and X11 input injection available; the shared permission page reports these observations and warns on Wayland. The native runtime shares the host process, so native crashes can terminate that process. Use the [installed MCP provider](../computer-use-cua-driver-mcp/README.md) when the separate Cua Driver application should own permissions and execution.
+
+### Application and system input decisions
+
+Cua Driver tools are grouped by what they can affect. Discovery and metadata tools run without additional prompts. Application tools resolve `pid`, `window_id`, `element_token`, and `snapshot_id` to an application identity and require an application decision before reading or controlling it; the first request in a Session shows the Computer Use notice. Desktop and system tools, foreground application delivery, clipboard access, desktop capture, and browser tools that name no application require system mouse and keyboard input to be allowed and are approved once per Session. Delegated subagents cannot use system input. File and configuration tools stay under DSH tool approval and sandbox rules.
 
 ### Verify the installed SDK
 
@@ -64,10 +80,12 @@ The provider reserves the shared computer-use registration before loading native
 |---|---|
 | [src/index.ts](src/index.ts) | Native runtime ownership, catalog validation, tool registration, and provider guidance |
 | [src/error.ts](src/error.ts) | `CuaDriverError` and its closed code list |
+| [src/linux-access.ts](src/linux-access.ts) | Tool authorization classes, shared `cuaAccess` service, application consent, and system input approval |
+| [src/linux-apps.ts](src/linux-apps.ts) | Linux process, window, launch, and snapshot-token identity resolution |
 
 Tool definitions reuse the existing MCP result adapter. Cua Driver's JSON catalog determines the schemas; its raw result supplies canonical text, structured output, and image bytes. The computer-use service carries only the provider name and exclusive registration.
 
-A rejected native call throws `CuaDriverError` with `CUA_DRIVER_FAILED`, keeping the SDK's message and its error as `cause`; once the call or the provider is canceled, the cancellation propagates instead. A raw result that is not JSON throws `CUA_DRIVER_INVALID_RESULT`. Upstream tool refusals reported in a result stay with the MCP result adapter.
+A rejected native call throws `CuaDriverError` with `CUA_DRIVER_FAILED`, keeping the SDK's message and its error as `cause`; once the call or the provider is canceled, the cancellation propagates instead. A raw result that is not JSON throws `CUA_DRIVER_INVALID_RESULT`. An application tool with no resolvable target throws `CUA_DRIVER_TARGET_REQUIRED`; a disabled system input preference throws `CUA_DRIVER_SYSTEM_INPUT_BLOCKED`. Upstream tool refusals reported in a result stay with the MCP result adapter. Every authorized native call reports `cua/operation-submit` with its application target and input route when known.
 
 </details>
 
@@ -97,6 +115,8 @@ The provider contributes the following computer-use guidance while its native to
 Cua Driver native computer-use tools operate the host desktop. Discover the exact app and window, then get a fresh window snapshot before acting. Use element_token from that snapshot, or coordinates from its screenshot. A new snapshot of that window invalidates its earlier element tokens. Select either target or the legacy pid/window_id fields; do not combine them.
 
 Prefer background delivery. A refusal does not authorize a foreground retry. Verify the requested outcome from fresh state after an action; a delivered click alone does not prove the outcome. After cancellation, inspect current state before retrying because completed input is not rolled back. Other sessions and applications may change the same desktop.
+
+On Linux, an application tool asks for application access before reading or controlling that application; the first request in a Session shows a notice, then each application has its own decision. Desktop-scoped tools and foreground delivery require system mouse and keyboard input, which must be enabled in Computer Use settings and is approved per Session. Delegated subagents cannot use system input. A launch_app call that opens only URLs is a desktop operation.
 
 On macOS, cursor-overlay operations may return facility_unavailable even when screenshots and input work.
 ```
@@ -130,6 +150,8 @@ An unchanged catalog preserves its tool-definition prefix. Tool results append t
 The package preserves the upstream driver's platform and application limits.
 
 - **Host permissions and graphics session** — npm installation does not grant desktop access or create a graphical session.
+- **Linux session requirements** — Linux support requires X11 with the AT-SPI accessibility bus and X11 input injection; Wayland sessions are not fully supported. The shared permission page shows the observed status.
+- **Linux application icons and unstable fallbacks** — the Linux provider currently reports no application icons, and applications whose executable path cannot be read receive a pid-based identity that can change between launches.
 - **Native cursor overlay** — a headless macOS Node host can receive `facility_unavailable` for overlay operations while screenshots and background input remain usable.
 - **Shared desktop** — the provider does not reserve windows or complete workflows for a Session. Other callers and applications can change the same desktop between calls.
 - **Cancellation** — an aborted call can have delivered input already; inspect fresh state before retrying. The provider waits for SDK shutdown during unload but does not promise native action rollback.
