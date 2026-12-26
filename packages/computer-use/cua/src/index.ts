@@ -38,7 +38,7 @@ export { ApplicationAccess, type ApplicationAccessClient } from './application-a
 export { CuaPermissionStore } from './permission-store.ts'
 export { SystemInputControl } from './system-input.ts'
 export type {
-  CuaApplicationGrant, CuaApplicationId, CuaApplicationState, CuaSystemPermission, CuaSystemPermissionState,
+  CuaApplicationGrant, CuaApplicationId,
 } from './access-types.ts'
 export type { CuaAppHandle } from './types.ts'
 export type { CuaCompanionLauncher, CuaOperationInput, CuaOperationPrepareEvent, CuaOperationSubmitEvent, CuaStartupCapabilities } from './types.ts'
