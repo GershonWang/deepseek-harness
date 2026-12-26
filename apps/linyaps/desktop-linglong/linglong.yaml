@@ -133,6 +133,9 @@ build: |-
   for s in 16 22 24 32 48 64 128 256 512; do
     install -Dm644 /project/apps/linyaps/desktop-linglong/icons/hicolor/${s}x${s}/apps/dsh-desktop.png \
       ${PREFIX}/share/icons/hicolor/${s}x${s}/apps/dsh-desktop.png
+    # 任务管理器按进程名（deepseek-harness）查图标，同名副本避免显示默认图标。
+    install -Dm644 /project/apps/linyaps/desktop-linglong/icons/hicolor/${s}x${s}/apps/dsh-desktop.png \
+      ${PREFIX}/share/icons/hicolor/${s}x${s}/apps/deepseek-harness.png
   done
 
   install -Dm644 /project/apps/linyaps/desktop-linglong/com.deepseek.dsh-desktop.desktop \
