@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-cua-linux-bundle",
   "description": "Opt-in Linux Computer use through the Cua Driver native provider",
-  "version": "0.3.0-rc.5",
+  "version": "0.4.0-rc.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
