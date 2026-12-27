@@ -2,7 +2,7 @@
 
 English | [中文](computer-use.zh.md)
 
-Computer use lets the agent follow your instructions to complete tasks in desktop apps on macOS and Windows. Based on what is visible in the app window, the model decides where to click, what to type, or when to scroll; DeepSeek Harness (DSH) runs each action on your computer and returns the results so the model can choose the next step.
+Computer use lets the agent follow your instructions to complete tasks in desktop apps on macOS, Windows, and Linux; Linux requires first enabling an optional bundle. Based on what is visible in the app window, the model decides where to click, what to type, or when to scroll; DeepSeek Harness (DSH) runs each action on your computer and returns the results so the model can choose the next step.
 
 To expose computer use to external apps such as Claude Code, Cursor, or VS Code, see [Computer use MCP](./computer-use-mcp.md).
 
@@ -18,7 +18,7 @@ To expose computer use to external apps such as Claude Code, Cursor, or VS Code,
 <a id="enable-computer-use"></a>
 ## Turn computer use on or off
 
-Computer use is on by default. To turn it on or off, open **Plugins** in the sidebar and use the **Computer use** switch under **Built-in plugin settings**.
+Computer use is on by default on macOS and Windows. To turn it on or off there, open **Plugins** in the sidebar and use the **Computer use** switch under **Built-in plugin settings**.
 
 ![The Computer use switch under Built-in plugin settings](computer-use-enable.png)
 
@@ -31,6 +31,8 @@ On **macOS**, open the **Computer use** plugin page and grant both permissions u
 ![Request both permissions, enable DSH Computer Use in System Settings, and confirm access in DSH](computer-use-mac-permissions.png)
 
 On **Windows**, there are no extra system permissions to grant here. Keep your desktop unlocked while computer use is running.
+
+On **Linux**, open **Plugins → Experimental plugins → More**, enable **Computer use (Linux)**, and restart DeepSeek Harness. After the restart, the **Computer use** switch appears under **Built-in plugin settings**; turning it on or off again takes effect after another client restart. Linux does not ask for a system permission, and the plugin page reports the observed accessibility bus, X11 input injection, and desktop session.
 
 <a id="give-the-agent-a-task"></a>
 ## Give the agent a task
@@ -48,7 +50,7 @@ Before granting access, check that the app supports automated control and that i
 
 We recommend **PTC mode** so the agent can operate apps and call other tools in the same program. Other modes provide the `cua_run_code` tool with a persistent `cua` object.
 
-On the **Computer use** plugin page, **Preferences** lets you adjust three switches:
+On the **Computer use** plugin page, **Preferences** lets you adjust the available switches; Linux omits live previews and operation animations, leaving only the system-input switch:
 
 - **Show live previews** (on by default in Desktop) — shows live window previews of controlled apps inside DSH.
 - **Show operation animations** (on by default) — draws a border and virtual pointer on operated windows. Turn it off if a task needs precise timing, rapid input, or lower overhead.
@@ -96,7 +98,7 @@ If Smart App Control blocks the locally compiled helper, you have three options:
 <a id="limitations"></a>
 ## Limitations
 
-- Computer use supports macOS 14 or later and Windows 11 x64. Packaged Desktop and npm installations ship the Windows x64 helper; Windows ARM64 requires building the helper and setting `helperPath` (see the [Windows provider guide](../../../packages/computer-use/cua-windows/README.md#setup)). WSL is not supported.
+- Computer use supports macOS 14 or later and Windows 11 x64; on Linux it requires the optional bundle, an X11 session, and an available AT-SPI accessibility bus, and does not fully support Wayland. Packaged Desktop and npm installations ship the Windows x64 helper; Windows ARM64 requires building the helper and setting `helperPath` (see the [Windows provider guide](../../../packages/computer-use/cua-windows/README.md#setup)). WSL is not supported.
 - Some system apps on macOS and Windows do not support computer use. On Windows, apps running with elevated privileges (such as administrator) cannot be controlled from a standard user session.
 - A locked screen on macOS or Windows, or a User Account Control (UAC) prompt on Windows, blocks the agent. Unlock your computer or respond to the prompt to continue.
 

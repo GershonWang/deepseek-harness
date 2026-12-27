@@ -2,7 +2,7 @@
 
 [English](computer-use.md) | 中文
 
-自动电脑操作让智能体能够按照你的指令，在 macOS 和 Windows 的桌面应用中完成任务。模型会根据应用窗口中显示的内容，判断在哪里点击、输入什么文字或何时滚动页面；DeepSeek Harness（DSH）在你的电脑上执行这些操作，并将结果返回给模型，以便它决定下一步。
+自动电脑操作让智能体能够按照你的指令，在 macOS、Windows 和 Linux 的桌面应用中完成任务；Linux 上需要先启用可选组合包。模型会根据应用窗口中显示的内容，判断在哪里点击、输入什么文字或何时滚动页面；DeepSeek Harness（DSH）在你的电脑上执行这些操作，并将结果返回给模型，以便它决定下一步。
 
 如果想把这项能力通过 MCP 接入 Claude Code、Cursor 或 VS Code 等其他应用，请参阅[自动电脑操作 MCP](./computer-use-mcp.zh.md)。
 
@@ -18,7 +18,7 @@
 <a id="enable-computer-use"></a>
 ## 开启或关闭自动电脑操作
 
-自动电脑操作默认开启。你可以在侧栏打开**插件**，在**内置插件配置**下开启或关闭**自动电脑操作**。
+自动电脑操作在 macOS 和 Windows 上默认开启。你可以在侧栏打开**插件**，在**内置插件配置**下开启或关闭**自动电脑操作**。
 
 ![在内置插件配置中开启或关闭自动电脑操作](computer-use-enable.zh.png)
 
@@ -31,6 +31,8 @@
 ![申请两项权限，在系统设置中允许 DSH Computer Use 访问，然后返回插件详情页确认授权状态](computer-use-mac-permissions.zh.png)
 
 在 **Windows** 上无需额外授予系统权限，使用期间保持桌面处于解锁状态即可。
+
+在 **Linux** 上，打开**插件 → 实验性插件 → 更多**，启用**自动电脑操作（Linux）**，然后重启 DeepSeek Harness。重启后，**内置插件配置**下会出现**自动电脑操作**开关；再次开启或关闭开关后，需要重启客户端才会生效。Linux 无需在系统中授予权限，插件详情页会显示可访问性总线、X11 输入注入和桌面会话的观测状态。
 
 <a id="give-the-agent-a-task"></a>
 ## 让智能体执行任务
@@ -48,7 +50,7 @@
 
 建议使用 **PTC 模式**，让智能体可以在同一段代码里操作应用并调用其他工具。其他模式会提供 `cua_run_code` 工具以及持久保留的 `cua` 对象。
 
-在**自动电脑操作**插件详情页的**偏好设置**中，可以按需调整三个开关：
+在**自动电脑操作**插件详情页的**偏好设置**中，可以按需调整开关；Linux 上不提供实时预览和操作动画，只显示系统输入开关：
 
 - **显示实时预览**（桌面端默认开启）：在 DSH 中实时预览正在被操作的应用窗口。
 - **显示操作动画**（默认开启）：在被操作的窗口上显示边框和虚拟指针。如果任务对时机要求精确、需要快速连续输入，或想减少性能开销，可以关闭此项。
@@ -96,7 +98,7 @@
 <a id="limitations"></a>
 ## 使用限制
 
-- 自动电脑操作支持 macOS 14 及以上版本和 Windows 11 x64。桌面端和 npm 安装包自带 Windows x64 辅助程序；Windows ARM64 需要自行编译辅助程序并配置 `helperPath`（参见 [Windows 后端说明](../../../packages/computer-use/cua-windows/README.zh.md#setup)）。不支持 WSL。
+- 自动电脑操作支持 macOS 14 及以上版本和 Windows 11 x64；Linux 上需要通过可选组合包启用，且要求 X11 会话与可用的 AT-SPI 可访问性总线，暂不完整支持 Wayland。桌面端和 npm 安装包自带 Windows x64 辅助程序；Windows ARM64 需要自行编译辅助程序并配置 `helperPath`（参见 [Windows 后端说明](../../../packages/computer-use/cua-windows/README.zh.md#setup)）。不支持 WSL。
 - macOS 和 Windows 上的部分系统应用不支持自动电脑操作。在 Windows 上，以管理员等更高权限运行的应用无法在普通用户会话中操作。
 - macOS 或 Windows 锁屏，或 Windows 弹出用户账户控制（UAC）提示时，智能体操作会被阻止。请先解锁电脑或处理提示，再继续执行任务。
 

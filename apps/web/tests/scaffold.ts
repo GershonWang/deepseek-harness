@@ -314,7 +314,7 @@ export interface LaunchOptions {
   openInAppEnvironment?: LaunchEnvironmentSnapshot
   /**
    * Keep native computer use at its shipped default. The shipped default
-   * enables it on macOS, Windows, and Linux, so ordinary scenarios pin the `ui-cua`
+   * enables it on macOS and Windows, so ordinary scenarios pin the `ui-cua`
    * switch off as a deployment default, which a scenario's own settings write
    * still overrides.
    */
@@ -694,7 +694,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     // Open In scenario supplies launch facts that suppress every native probe.
     { id: 'open-in-app', disabled: options.openInAppEnvironment === undefined },
     { id: 'ui-open-in-app', disabled: options.openInAppEnvironment === undefined },
-    // Native computer use is on by default on macOS, Windows, and Linux, where it adds
+    // Native computer use is on by default on macOS and Windows, where it adds
     // the `cua` or `cua_run_code` tools and a system-prompt section; pin it off
     // so shipped catalogs and goldens stay platform-independent.
     ...options.computerUse === true ? [] : [{ id: 'ui-cua', config: { enabled: false } }],

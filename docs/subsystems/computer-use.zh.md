@@ -4,7 +4,7 @@
 
 计算机操作让模型通过配置的提供方观察并操作本地桌面。DSH 的共享能力称为 **computer use（计算机操作）**；**Cua Driver** 是上游实现的名称。
 
-[Computer Use](../../packages/computer-use/cua/README.zh.md) 支持 macOS、Windows，以及通过实验性的 Cua Driver 原生提供方支持 Linux，默认开启。可在“插件”的“内置插件配置”下用**自动电脑操作**开关开启或关闭。
+[Computer Use](../../packages/computer-use/cua/README.zh.md) 在 macOS 和 Windows 上可用且默认开启。Linux 通过可选的**自动电脑操作（Linux）**组合包使用实验性的 Cua Driver 原生提供方；在**插件 → 实验性插件 → 更多**中启用并重启 DeepSeek Harness 后，**插件 → 内置插件配置**下才会出现**自动电脑操作**开关。
 
 macOS、Windows 和 Linux 提供方都通过[共享 CUA 库](../../packages/computer-use/cua/README.zh.md#use-this-package)检查配置中指定或已保存的应用授权。需要用户决定时，共享库通过 User Questions 询问用户。
 
@@ -28,7 +28,7 @@ Host 插件通过 [`cua/*` 事件](#cua-events)观察 CUA 的操作。`cua/opera
 
 ## 选择提供方
 
-在同一组合中挂载 [`dsh-computer-use`](../../packages/computer-use/computer-use/README.zh.md) 和一个提供方。Web 组合会按宿主平台选择提供方：macOS 使用 macOS CUA，Windows 使用 Windows CUA，Linux 使用实验性的 Cua Driver 原生提供方。自定义组合也可以直接挂载提供方。
+在同一组合中挂载 [`dsh-computer-use`](../../packages/computer-use/computer-use/README.zh.md) 和一个提供方。Web 组合在 macOS 上使用 macOS CUA，在 Windows 上使用 Windows CUA；Linux 上由可选的**自动电脑操作（Linux）**组合包加入实验性的 Cua Driver 原生提供方。自定义组合也可以直接挂载提供方。
 
 | 提供方 | 运行时 |
 |---|---|

@@ -42,7 +42,7 @@ it('disables unsupported bundles, shows the Host restriction, and refuses direct
   const beforeRuntime = runtimeId()
   expect(beforeRuntime).toBeTypeOf('number')
   expect(scaffold.ctx.ptcRuntime.programFormat).toBe('scoped-repl')
-  const cuaSupported = process.platform === 'darwin' || process.platform === 'win32' || process.platform === 'linux'
+  const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
   expect(await page.locator('[data-plugin-item="ui-cua"]').count()).toBe(cuaSupported ? 1 : 0)
   expect(await scaffold.ctx.pluginManager.setBundleEnabled(name, true)).toMatchObject({
     changed: false, application: 'failed', error: { code: 'unsupported-platform', platforms: ['freebsd'] },

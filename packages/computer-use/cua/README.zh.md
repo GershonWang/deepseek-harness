@@ -74,9 +74,9 @@ Web 对话把每次 `cua` 调用显示为一条简短的操作标签，模型直
 
 Computer Use 详情页的权限与偏好卡片使用共享设置卡片材质（`--dsw-radius-lg`、`--dsw-alias-settings-card-fill` 与 `--dsw-alias-settings-card-stroke`），组件列表和来源信息保留 l3 边框，区块间距为 32px。应用名称徽标保留 l1 边框。
 
-在 macOS、Windows 或 Linux 的“插件”页打开“内置插件配置”中的“自动电脑操作”。开关将选择保存到当前 profile 的 `ui-cua.enabled`，启用时加载平台驱动和投屏，关闭时撤回工具并保留应用授权。在 macOS 上，“系统权限”先说明运行所需权限，再将辅助功能和屏幕录制放在同一个边框内。每条权限要求显示责任应用的名称和图标。“申请权限”将所选权限和当前界面语言交给 provider；原生拖动引导由 [macOS provider](../cua-macos/README.zh.md)负责。“已允许”描边按钮打开设置以撤销权限；未知状态使用“未确认”。在 Linux 上，页面展示观测到的桌面环境（可访问性总线与 X11 输入注入），并在 Wayland 会话中给出警告，无需授予系统权限。应用访问授权保持独立分组。
+在 macOS 或 Windows 的“插件”页打开“内置插件配置”中的“自动电脑操作”，Linux 上则先启用**自动电脑操作（Linux）**组合包。开关将选择保存到当前 profile 的 `ui-cua.enabled`，启用时加载平台驱动和可用的投屏，关闭时撤回工具并保留应用授权。在 macOS 上，“系统权限”先说明运行所需权限，再将辅助功能和屏幕录制放在同一个边框内。每条权限要求显示责任应用的名称和图标。“申请权限”将所选权限和当前界面语言交给 provider；原生拖动引导由 [macOS provider](../cua-macos/README.zh.md)负责。“已允许”描边按钮打开设置以撤销权限；未知状态使用“未确认”。在 Linux 上，页面展示观测到的桌面环境（可访问性总线与 X11 输入注入），并在 Wayland 会话中给出警告，无需授予系统权限。在 Linux 上切换组合包或开关后，需要重启 DeepSeek Harness 才会生效。应用访问授权保持独立分组。
 
-macOS 上在“系统权限”下方、Windows 上在平台说明下方、Linux 上在桌面环境分区下方展示独立的**偏好设置**分区，按顺序排列**显示实时预览**、**显示操作动画**和**允许请求使用系统鼠标和键盘**。已加载显示窗口预览的插件（如[应用投屏](../app-cast/README.zh.md)）时，**显示实时预览**默认开启，并将开关取反写入当前 profile 的 `ui-cua.blockPreview`（`cuaPreviewPreference.register()` / `previewAvailable()`）。预览依赖桌面端的帧转发，因此只有桌面端显示这项设置。已加载显示操作动画的插件（如[自动电脑操作动画](../cua-animations/README.zh.md)）时，**显示操作动画**默认开启，并将开关取反写入 `ui-cua.blockAnimations`（`cuaAnimationPreference.register()` / `animationsAvailable()`）。切换这两项显示偏好不会更新模型工具，也不影响系统输入授权和已取得的应用句柄。
+独立的**偏好设置**分区在 macOS 上位于“系统权限”下方、Windows 上位于平台说明下方、Linux 上位于桌面环境分区下方，按可用项依次展示**显示实时预览**、**显示操作动画**和**允许请求使用系统鼠标和键盘**。Linux 上继续禁用实时预览和操作动画，因此只提供系统输入偏好。已加载显示窗口预览的插件（如[应用投屏](../app-cast/README.zh.md)）时，**显示实时预览**默认开启，并将开关取反写入当前 profile 的 `ui-cua.blockPreview`（`cuaPreviewPreference.register()` / `previewAvailable()`）。预览依赖桌面端的帧转发，因此只有桌面端显示这项设置。已加载显示操作动画的插件（如[自动电脑操作动画](../cua-animations/README.zh.md)）时，**显示操作动画**默认开启，并将开关取反写入 `ui-cua.blockAnimations`（`cuaAnimationPreference.register()` / `animationsAvailable()`）。切换这两项显示偏好不会更新模型工具，也不影响系统输入授权和已取得的应用句柄。
 
 macOS、Windows 和 Linux 的**允许请求使用系统鼠标和键盘**开关都默认关闭。在 macOS 和 Windows 上，一级打扰的说明会告诉模型当前能否申请系统输入；关闭时，模型看到的接口说明和工具参数会隐藏 `useSystemInput`，显式传入该参数会在询问用户和发送输入前报错，之前获准使用系统输入的会话也受此限制。在 Linux 上，Cua Driver 工具保留 `delivery_mode`；关闭时，桌面范围和前台投递会在询问用户前报错。开关写入当前 profile 的 `ui-cua.blockSystemInput`。签名和辅助程序配置保存在原生提供方。原生提供方显式设置的 `blockSystemInput` 优先，开关会显示为只读。如需在面板中管理已有策略，将该字段移至 `ui-cua`。切换开关会清除会话中的系统输入授权；macOS 和 Windows 的共享执行器还会更新模型工具并使已取得的应用句柄失效。切换期间，权限页面仍可读取系统权限和应用授权。
 
@@ -94,7 +94,7 @@ macOS、Windows 和 Linux 的**允许请求使用系统鼠标和键盘**开关�
 
 平台提供方可以随每次选择报告权限属性。同名属性存在相同值时，选择即匹配已保存的决定，匹配后该选择的属性值会加入这项决定，因此后续选择可以通过中间选择补充的值匹配。不提供属性的提供方（包括 macOS）只按授权 ID 匹配。匹配不会把会话授权变为始终允许。通过共同属性关联的决定在页面中显示为一项，“再次询问”作用于其中全部记录。属性不在界面中展示。
 
-`ui-cua` 保存总开关 `enabled`（默认开启）和权限页设置 `blockSystemInput`、`blockPreview`、`blockAnimations`。平台驱动管理原生配置。
+`ui-cua` 保存总开关 `enabled`（在原生提供方可用的平台上默认开启；Linux 上由可选组合包引入该行，并在用户选择组合包后开启）和权限页设置 `blockSystemInput`、`blockPreview`、`blockAnimations`。平台驱动管理原生配置。
 
 <a id="computer-use-skill-switch"></a>
 ### computer-use skill 开关
