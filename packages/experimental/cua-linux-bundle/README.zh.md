@@ -26,7 +26,7 @@ kind: "package-bundle"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-[`cordis.patch.yml`](cordis.patch.yml) 启用现有的 `ui-cua` 行，并将 Cua Driver 原生提供方插入 Web 组合的 `cua-runtime` 分组。Linux 上继续禁用实时预览和操作动画，因此偏好设置只保留系统输入开关。Web 组合不再在 Linux 上默认加载该提供方；本组合包是用户显式选择的入口。
+[`cordis.patch.yml`](cordis.patch.yml) 启用现有的 `ui-cua` 行，并将 Cua Driver 原生提供方插入 Web 组合的 `cua-runtime` 分组。Linux 上继续禁用实时预览和操作动画，因此偏好设置只保留系统输入开关。Web 组合不再在 Linux 上默认加载该提供方；本组合包是用户显式选择的入口。在玲珑客户端中，已声明的宿主逃逸通道会让提供方列出宿主桌面条目，并在宿主启动匹配的应用。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -44,6 +44,7 @@ kind: "package-bundle"
 - Linux 需要 X11 会话以及可达的 AT-SPI 可访问性总线；暂不完整支持 Wayland 会话。
 - 在 Linux 上切换组合包或“自动电脑操作”开关后，需要重启 DeepSeek Harness 才会生效。
 - Linux 目前没有应用图标、实时窗口预览和操作动画；它直接暴露 Cua Driver 工具，而不是共享的 `cua` / `cua_run_code` 接口。
+- 宿主应用的发现和启动依赖沙箱的宿主逃逸通道；没有该通道时，只能看到容器内可用的应用。
 - 提供方按可执行文件路径识别应用。共用解释器或启动器的应用会共享同一授权，启动某一入口不会自动授权它打开的窗口。
 
 <a id="dev-note"></a>

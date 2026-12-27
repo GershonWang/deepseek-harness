@@ -32,7 +32,7 @@ On **macOS**, open the **Computer use** plugin page and grant both permissions u
 
 On **Windows**, there are no extra system permissions to grant here. Keep your desktop unlocked while computer use is running.
 
-On **Linux**, open **Plugins → Experimental plugins → More**, enable **Computer use (Linux)**, and restart DeepSeek Harness. After the restart, the **Computer use** switch appears under **Built-in plugin settings**; turning it on or off again takes effect after another client restart. Linux does not ask for a system permission, and the plugin page reports the observed accessibility bus, X11 input injection, and desktop session.
+On **Linux**, open **Plugins → Experimental plugins → More**, enable **Computer use (Linux)**, and restart DeepSeek Harness. After the restart, the **Computer use** switch appears under **Built-in plugin settings**; turning it on or off again takes effect after another client restart. Linux does not ask for a system permission, and the plugin page reports the observed accessibility bus, X11 input injection, and desktop session. In the Linglong client, installed host applications are also discovered and launched on the host.
 
 <a id="give-the-agent-a-task"></a>
 ## Give the agent a task

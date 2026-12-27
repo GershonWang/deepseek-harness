@@ -45,6 +45,7 @@ The provider loads the exact Cua Driver npm version declared in [package.json](p
 | `approvalTimeoutMs` | `30000` | Application and system-input approval prompt timeout in milliseconds; `false` waits indefinitely. Only profiles that mount `ui-cua` apply the timeout. |
 | `allowedApps` | `[]` | Saved application grants to import on the first access to the profile permission store. Each entry needs an `id` (64 lowercase hex characters) and `name`. |
 | `timeoutMs` | `30000` | Profile lock and operation wait budget in milliseconds. |
+| `hostLaunchWatchMs` | `1000` | Early-failure watch window for a host-escape application launch in milliseconds; applies only when the Linux host-escape channel is declared. |
 
 The profile permission store persists application decisions when the composition provides `profileContext` and `storageDomain`; without them, decisions last for the process lifetime.
 
@@ -52,7 +53,7 @@ Use an attachment store and a model route that explicitly declares image input t
 
 ### Host requirements
 
-The native dependency supplies platform binaries through npm optional dependencies. Keep optional dependencies enabled. On macOS and Windows, grant desktop permissions to the application that launches DSH; this provider neither installs a permission-owning app nor changes OS grants. On Linux, computer use requires an X11 session with the AT-SPI accessibility bus and X11 input injection available; the shared permission page reports these observations and warns on Wayland. The native runtime shares the host process, so native crashes can terminate that process. Use the [installed MCP provider](../computer-use-cua-driver-mcp/README.md) when the separate Cua Driver application should own permissions and execution.
+The native dependency supplies platform binaries through npm optional dependencies. Keep optional dependencies enabled. On macOS and Windows, grant desktop permissions to the application that launches DSH; this provider neither installs a permission-owning app nor changes OS grants. On Linux, computer use requires an X11 session with the AT-SPI accessibility bus and X11 input injection available; the shared permission page reports these observations and warns on Wayland. When the sandbox declares `DSH_HOST_ROOTFS` and `DSH_HOST_LAUNCH=systemd-run`, `list_apps` includes the host's desktop entries and `launch_app` starts matching host applications, and URL-only launches, through the host user manager; without that channel the provider keeps its process-namespace behavior. The native runtime shares the host process, so native crashes can terminate that process. Use the [installed MCP provider](../computer-use-cua-driver-mcp/README.md) when the separate Cua Driver application should own permissions and execution.
 
 ### Application and system input decisions
 
@@ -82,6 +83,7 @@ The provider reserves the shared computer-use registration before loading native
 | [src/error.ts](src/error.ts) | `CuaDriverError` and its closed code list |
 | [src/linux-access.ts](src/linux-access.ts) | Tool authorization classes, shared `cuaAccess` service, application consent, and system input approval |
 | [src/linux-apps.ts](src/linux-apps.ts) | Linux process, window, launch, and snapshot-token identity resolution |
+| [src/linux-host.ts](src/linux-host.ts) | Host desktop-entry discovery and host-namespace application launch through the declared escape channel |
 
 Tool definitions reuse the existing MCP result adapter. Cua Driver's JSON catalog determines the schemas; its raw result supplies canonical text, structured output, and image bytes. The computer-use service carries only the provider name and exclusive registration.
 
@@ -152,6 +154,7 @@ The package preserves the upstream driver's platform and application limits.
 - **Host permissions and graphics session** — npm installation does not grant desktop access or create a graphical session.
 - **Linux session requirements** — Linux support requires X11 with the AT-SPI accessibility bus and X11 input injection; Wayland sessions are not fully supported. The shared permission page shows the observed status.
 - **Linux application icons and unstable fallbacks** — the Linux provider currently reports no application icons, and applications whose executable path cannot be read receive a pid-based identity that can change between launches.
+- **Host application launch** — Host desktop entries are discovered and launched only when the sandbox declares a host-escape channel; without it, the provider sees only applications available in its process namespace.
 - **Native cursor overlay** — a headless macOS Node host can receive `facility_unavailable` for overlay operations while screenshots and background input remain usable.
 - **Shared desktop** — the provider does not reserve windows or complete workflows for a Session. Other callers and applications can change the same desktop between calls.
 - **Cancellation** — an aborted call can have delivered input already; inspect fresh state before retrying. The provider waits for SDK shutdown during unload but does not promise native action rollback.

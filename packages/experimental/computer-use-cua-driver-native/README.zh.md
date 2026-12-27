@@ -45,6 +45,7 @@ kind: "package-reference"
 | `approvalTimeoutMs` | `30000` | 应用与系统输入确认的等待毫秒数；`false` 表示一直等待。只有挂载 `ui-cua` 的用户画像会应用该超时。 |
 | `allowedApps` | `[]` | 首次访问用户画像权限存储时导入的长期应用授权；每项需要 `id`（64 位小写十六进制）和 `name`。 |
 | `timeoutMs` | `30000` | 用户画像锁与操作的等待预算，毫秒。 |
+| `hostLaunchWatchMs` | `1000` | 宿主逃逸应用启动的早期失败观察窗口，毫秒；仅在声明 Linux 宿主逃逸通道时生效。 |
 
 当组合提供 `profileContext` 和 `storageDomain` 时，用户画像权限存储会持久化应用决策；缺少它们时，决策只在进程生命周期内有效。
 
@@ -52,7 +53,7 @@ kind: "package-reference"
 
 ### 主机要求
 
-原生依赖通过 npm 可选依赖提供各平台二进制文件，因此必须保留可选依赖安装。在 macOS 和 Windows 上，请向启动 DSH 的应用授予桌面权限；此提供者既不安装独立持有权限的应用，也不更改操作系统授权。在 Linux 上，电脑操作需要 X11 会话，并确保 AT-SPI 可访问性总线与 X11 输入注入可用；共享权限页会报告这些观测结果并对 Wayland 给出警告。原生运行时与主机共享进程，因此原生崩溃可能终止该进程。如果需要由独立的 Cua Driver 应用持有权限并执行操作，请使用[已安装的 MCP 提供者](../computer-use-cua-driver-mcp/README.zh.md)。
+原生依赖通过 npm 可选依赖提供各平台二进制文件，因此必须保留可选依赖安装。在 macOS 和 Windows 上，请向启动 DSH 的应用授予桌面权限；此提供者既不安装独立持有权限的应用，也不更改操作系统授权。在 Linux 上，电脑操作需要 X11 会话，并确保 AT-SPI 可访问性总线与 X11 输入注入可用；共享权限页会报告这些观测结果并对 Wayland 给出警告。当沙箱声明 `DSH_HOST_ROOTFS` 与 `DSH_HOST_LAUNCH=systemd-run` 时，`list_apps` 会包含宿主的桌面条目，`launch_app` 会通过宿主用户管理器启动匹配的宿主应用以及仅 URL 启动；没有该通道时，提供者保持进程命名空间内的行为。原生运行时与主机共享进程，因此原生崩溃可能终止该进程。如果需要由独立的 Cua Driver 应用持有权限并执行操作，请使用[已安装的 MCP 提供者](../computer-use-cua-driver-mcp/README.zh.md)。
 
 ### 应用与系统输入决策
 
@@ -82,6 +83,7 @@ env -u NODE_USE_ENV_PROXY DSH_COMPUTER_USE_NATIVE_E2E=1 node node_modules/vitest
 | [src/error.ts](src/error.ts) | `CuaDriverError` 及其封闭代码列表 |
 | [src/linux-access.ts](src/linux-access.ts) | 工具授权分类、共享 `cuaAccess` 服务、应用授权与系统输入确认 |
 | [src/linux-apps.ts](src/linux-apps.ts) | Linux 进程、窗口、启动目标与快照令牌的身份解析 |
+| [src/linux-host.ts](src/linux-host.ts) | 通过已声明的宿主逃逸通道发现宿主桌面条目并在宿主命名空间启动应用 |
 
 工具定义复用现有 MCP 结果适配器。Cua Driver 的 JSON 目录决定 schema，其原始结果提供规范文本、结构化输出和图像字节。电脑操作服务只保存提供者名称并保证独占注册。
 
@@ -152,6 +154,7 @@ On macOS, cursor-overlay operations may return facility_unavailable even when sc
 - **主机权限与图形会话**——npm 安装不会授予桌面访问权限或创建图形会话。
 - **Linux 会话要求**——Linux 支持需要 X11，以及可用的 AT-SPI 可访问性总线和 X11 输入注入；暂不完整支持 Wayland 会话。共享权限页会显示观测到的状态。
 - **Linux 应用图标与不稳定回退**——Linux 提供者目前不上报应用图标；无法读取可执行路径的应用会使用基于 pid 的身份，该身份在重启后可能变化。
+- **宿主应用启动**——仅在沙箱声明宿主逃逸通道时，提供者才能发现并启动宿主桌面条目；没有该通道时，提供者只能看到其进程命名空间内可用的应用。
 - **原生光标覆盖层**——无界面的 macOS Node 主机可能对覆盖层操作返回 `facility_unavailable`，同时截图和后台输入仍可用。
 - **共享桌面**——此提供者不为某个 Session 预留窗口或完整工作流。其他调用方和应用可以在两次调用之间更改同一桌面。
 - **取消**——被取消的调用可能已经传入输入；重试前必须检查新状态。卸载时提供者等待 SDK 关闭，但不承诺回滚原生操作。

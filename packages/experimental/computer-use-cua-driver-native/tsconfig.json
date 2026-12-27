@@ -16,6 +16,8 @@
     { "path": "../../util/error" },
     { "path": "../../mcp/mcp-client" },
     { "path": "../../computer-use/cua/tsconfig.host.json" },
+    { "path": "../../util/launch-environment" },
+    { "path": "../../util/native-command" },
     { "path": "../../core/agent" }
   ]
 }

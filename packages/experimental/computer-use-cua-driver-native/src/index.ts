@@ -8,6 +8,7 @@ import Schema from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { CuaConfigFields } from '@deepseek-ai/dsh-cua/config'
 import type { ComputerUseProviderName } from '@deepseek-ai/dsh-computer-use/types'
+import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
 import { createMcpToolDefinition } from '@deepseek-ai/dsh-mcp-client'
 import { z } from 'zod'
 import type { CuaDriver as NativeDriver } from '@trycua/cua-driver'
@@ -18,6 +19,7 @@ import type {} from '@deepseek-ai/dsh-tools'
 import { CuaDriverError } from './error.ts'
 import { importCuaDriver } from './asar-runtime.ts'
 import { LinuxCuaAccess, type LinuxCuaAccessConfig } from './linux-access.ts'
+import { LinuxHostApplicationBridge, linuxHostChannelOf } from './linux-host.ts'
 
 export { CuaDriverError, type CuaDriverErrorCode } from './error.ts'
 
@@ -28,7 +30,10 @@ export const name = 'experimental-computer-use-cua-driver-native'
 export const inject = ['computerUse', 'tools', 'systemPrompt', 'agents']
 
 /** Linux Cua Driver 的授权、系统输入与画像配置。 */
-export interface Config extends LinuxCuaAccessConfig {}
+export interface Config extends LinuxCuaAccessConfig {
+  /** 玲珑宿主启动器的早期失败观察窗口，毫秒；无宿主逃逸通道时不生效。 */
+  hostLaunchWatchMs: number
+}
 
 /** 校验 CUA 工具授权、系统输入门槛与画像存储相关配置。 */
 export const Config = Schema.object({
@@ -37,6 +42,7 @@ export const Config = Schema.object({
   approvalTimeoutMs: CuaConfigFields.approvalTimeoutMs,
   allowedApps: CuaConfigFields.allowedApps,
   timeoutMs: CuaConfigFields.timeoutMs,
+  hostLaunchWatchMs: Schema.number().step(1).min(1).max(600_000).default(1000),
 }) satisfies Schema<Record<string, unknown>, Config>
 
 const ToolCatalog = z.object({
@@ -57,6 +63,8 @@ Prefer background delivery. A refusal does not authorize a foreground retry. Ver
 
 On Linux, an application tool asks for application access before reading or controlling that application; the first request in a Session shows a notice, then each application has its own decision. Desktop-scoped tools and foreground delivery require system mouse and keyboard input, which must be enabled in Computer Use settings and is approved per Session. Delegated subagents cannot use system input. A launch_app call that opens only URLs is a desktop operation.
 
+On Linux, when this installation declares a host-escape channel, list_apps includes applications installed on the host and launch_app starts matching host applications on the host. Use list_apps and launch_app instead of checking the container filesystem for host programs.
+
 On macOS, cursor-overlay operations may return facility_unavailable even when screenshots and input work.`
 
 /**
@@ -71,7 +79,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const lifetime = new AbortController()
   const pending = new Set<Promise<unknown>>()
   let driver: NativeDriver | undefined
-  const callDriverTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
+  const hostChannel = process.platform === 'linux' ? linuxHostChannelOf(launchEnvironmentOf(ctx)) : undefined
+  const hostApplications = hostChannel === undefined ? undefined : new LinuxHostApplicationBridge(hostChannel, {
+    watchMs: config.hostLaunchWatchMs,
+  })
+  const callRawDriverTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
     if (driver === undefined) throw new CuaDriverError(`Cua Driver runtime is not available for tool "${name}"`, 'CUA_DRIVER_FAILED')
     signal.throwIfAborted()
     const result = await driver.callTool(name, JSON.stringify(args), { signal }).catch((error: unknown) => {
@@ -84,6 +96,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     } catch (error) {
       throw new CuaDriverError(`Cua Driver tool "${name}" returned a result that is not JSON`, 'CUA_DRIVER_INVALID_RESULT', { cause: error })
     }
+  }
+  const callDriverTool = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
+    if (hostApplications !== undefined) {
+      if (name === 'list_apps') {
+        return hostApplications.withHostApplications(() => callRawDriverTool(name, args, signal))
+      }
+      if (name === 'launch_app') {
+        const hostResult = await hostApplications.launch(args, signal)
+        if (hostResult !== undefined) return hostResult
+      }
+    }
+    return callRawDriverTool(name, args, signal)
   }
   const access = new LinuxCuaAccess(ctx, config, callDriverTool)
   // Cordis announces disposal before it awaits asynchronous plugin startup.

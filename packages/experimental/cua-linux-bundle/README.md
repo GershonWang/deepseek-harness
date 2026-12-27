@@ -26,7 +26,7 @@ Open **Plugins**, choose **More** beside **Experimental plugins**, and switch on
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-[`cordis.patch.yml`](cordis.patch.yml) enables the existing `ui-cua` row and inserts the Cua Driver native provider into the Web composition's `cua-runtime` group. Live previews and operation animations stay disabled on Linux, so only the system-input preference is available. The Web composition no longer loads the provider by default on Linux; the bundle is the explicit opt-in.
+[`cordis.patch.yml`](cordis.patch.yml) enables the existing `ui-cua` row and inserts the Cua Driver native provider into the Web composition's `cua-runtime` group. Live previews and operation animations stay disabled on Linux, so only the system-input preference is available. The Web composition no longer loads the provider by default on Linux; the bundle is the explicit opt-in. In the Linglong client, the declared host-escape channel lets the provider list host desktop entries and launch matching host applications on the host.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -44,6 +44,7 @@ None.
 - Linux requires an X11 session and a reachable AT-SPI accessibility bus. Wayland sessions are not fully supported.
 - Switching the bundle or the Computer use switch on Linux takes effect after restarting DeepSeek Harness.
 - Linux currently has no application icons, live window previews, or operation animations; it exposes the Cua Driver tools directly rather than the shared `cua` / `cua_run_code` interface.
+- Host application discovery and launch use the sandbox's host-escape channel; without that channel, only applications visible inside the container are available.
 - The provider identifies an application by its executable path. Applications sharing an interpreter or launcher share one authorization, and a launch entry does not automatically authorize the resulting window.
 
 <a id="dev-note"></a>
