@@ -137,6 +137,11 @@ describe('LinuxAppResolver', () => {
     await expect(resolver.resolveLaunch({ launch_path: '/opt/apps/manual/manual' }, signal)).resolves.toEqual({
       id: digest('linux:desktop:/opt/apps/manual/manual'), name: 'manual', executablePath: '/opt/apps/manual/manual',
     })
+    await expect(resolver.resolveLaunch({
+      name: 'Demo', urls: ['https://example.com'],
+    }, signal)).resolves.toEqual({
+      id: digest('linux:desktop:demo'), name: 'Demo', executablePath: '/usr/bin/demo',
+    })
     await expect(resolver.resolveLaunch({ urls: ['https://example.com'] }, signal)).resolves.toBeUndefined()
     await expect(resolver.resolveLaunch({}, signal)).resolves.toBeUndefined()
   })

@@ -134,10 +134,13 @@ export class LinuxAppResolver {
    * @returns 应用身份；无法识别时返回 undefined。
    */
   async resolveLaunch(args: Record<string, unknown>, signal: AbortSignal): Promise<LinuxAppIdentity | undefined> {
-    if (Array.isArray(args.urls) && args.urls.length > 0) return undefined
     const bundleId = text(args.bundle_id)
     const name = text(args.name)
     const launchPath = text(args.launch_path)
+    // 只有 URL 时没有单一应用目标；带应用参数时 URLs 只是同时打开的目标，
+    // 不能因此丢弃 name/bundle_id/launch_path，否则宿主应用启动会被误判为桌面操作。
+    if (Array.isArray(args.urls) && args.urls.length > 0
+      && bundleId === undefined && name === undefined && launchPath === undefined) return undefined
     const apps = await this.listApps(signal)
     const match = apps.find(app =>
       (bundleId !== undefined && text(app.bundle_id) === bundleId)
