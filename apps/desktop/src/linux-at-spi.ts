@@ -217,7 +217,8 @@ export async function ensureToolkitAccessibility(env: NodeJS.ProcessEnv): Promis
  * 在 Linux 上确保可访问性总线由随包资产提供。
  *
  * 资产缺失（非玲珑打包或开发运行）时静默返回 undefined；已有 `org.a11y.Bus`
- * 时复用且不接管清理。只有本进程启动的启动器才返回句柄。
+ * 时复用且不接管清理。只有本进程启动的启动器才返回句柄。调用方必须先在启动阶段
+ * 确认用户已启用 Linux 自动电脑操作；本函数会写入 `toolkit-accessibility`。
  * @param prefix - 应用前缀，来自 `packagedAppRoot(process.execPath)`。
  * @param env - 子进程环境，默认继承当前进程。
  * @returns 已启动总线的清理句柄，或 undefined。
