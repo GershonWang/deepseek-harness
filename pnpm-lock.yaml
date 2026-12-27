@@ -426,6 +426,9 @@ importers:
       '@deepseek-ai/dsh-cordis-client-runner':
         specifier: workspace:*
         version: link:../../packages/extensions/cordis-client-runner
+      '@deepseek-ai/dsh-cua-linux-bundle':
+        specifier: workspace:*
+        version: link:../../packages/experimental/cua-linux-bundle
       '@deepseek-ai/dsh-cua-mcp':
         specifier: workspace:*
         version: link:../../packages/computer-use/cua-mcp
@@ -4303,9 +4306,6 @@ importers:
       '@deepseek-ai/dsh-cua-windows':
         specifier: workspace:*
         version: link:../../computer-use/cua-windows
-      '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native':
-        specifier: workspace:*
-        version: link:../../experimental/computer-use-cua-driver-native
 
   packages/client/config:
     devDependencies:
@@ -13332,6 +13332,16 @@ importers:
       js-yaml:
         specifier: ^4.3.2
         version: 4.3.2
+
+  packages/experimental/cua-linux-bundle:
+    dependencies:
+      '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native':
+        specifier: workspace:*
+        version: link:../computer-use-cua-driver-native
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
 
   packages/experimental/exec-host:
     dependencies:

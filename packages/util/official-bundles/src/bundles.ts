@@ -56,6 +56,9 @@ export const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
 /** The bundle list a `dsh plugin` init uses for a name with no shipped template. */
 export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-base']
 
+/** Optional Linux Computer use bundle; selecting it is the explicit opt-in for the Cua Driver provider. */
+export const LINUX_CUA_BUNDLE = '@deepseek-ai/dsh-cua-linux-bundle'
+
 /**
  * The bundles the dsh installation ships for a person to switch on: each a
  * runtime dependency of the installation that declares `dsh.bundle.patch`,
@@ -67,6 +70,7 @@ export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-bas
 export const OPTIONAL_BUNDLES: readonly string[] = [
   '@deepseek-ai/dsh-timeline',
   '@deepseek-ai/dsh-office-frame-forwarding-bundle',
+  '@deepseek-ai/dsh-cua-linux-bundle',
   '@deepseek-ai/dsh-experimental-session-search',
   '@deepseek-ai/dsh-experimental-ralph-bundle',
   '@deepseek-ai/dsh-experimental-terminal-bundle',

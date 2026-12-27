@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-DSH Computer Use observes and operates applications on macOS, Windows, and Linux. Linux uses the experimental Cua Driver native provider; its shared registry allows one desktop provider per composition.
+DSH Computer Use observes and operates applications on macOS, Windows, and Linux. Linux uses the experimental Cua Driver native provider through the optional **Computer use (Linux)** bundle and requires enabling that bundle before use; its shared registry allows one desktop provider per composition.
 
 ## Table of Contents
 
@@ -40,6 +40,7 @@ Choose one provider and mount the shared registration service.
 - [Computer use](../../docs/subsystems/computer-use.md) — capability ownership and provider choices.
 - [Computer Use](cua/README.md) — enable native CUA and access its permission controls.
 - [Experimental packages](../experimental/README.md) — third-party Cua Driver adapters.
+- [Computer use (Linux) bundle](../experimental/cua-linux-bundle/README.md) — the optional bundle that opts Linux into Computer use.
 
 <a id="dev-note"></a>
 ## Dev Note

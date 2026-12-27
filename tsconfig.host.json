@@ -413,6 +413,7 @@
     { "path": "./packages/team/tool-agent-team" },
     { "path": "./packages/experimental/liveshare/tsconfig.host.json" },
     { "path": "./packages/experimental/office-frame-forwarding-bundle" },
+    { "path": "./packages/experimental/cua-linux-bundle" },
     { "path": "./packages/workflow/workflow" },
     { "path": "./packages/workflow/workflow-ptc" },
     { "path": "./packages/workflow/tool-workflow" },

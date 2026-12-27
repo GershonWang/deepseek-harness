@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-DSH 的自动电脑操作可在 macOS、Windows 和 Linux 上观察和操作应用；Linux 使用实验性的 Cua Driver 原生提供方。共享注册服务确保每个配置只启用一个桌面提供方。
+DSH 的自动电脑操作可在 macOS、Windows 和 Linux 上观察和操作应用；Linux 上需先启用可选的**自动电脑操作（Linux）**组合包，使用其中的实验性 Cua Driver 原生提供方。共享注册服务确保每个配置只启用一个桌面提供方。
 
 ## 目录
 
@@ -40,6 +40,7 @@ DSH 的自动电脑操作可在 macOS、Windows 和 Linux 上观察和操作应�
 - [计算机操作](../../docs/subsystems/computer-use.zh.md) — 能力归属和提供方选择。
 - [自动电脑操作](cua/README.zh.md)：启用原生 CUA 并使用权限管理功能。
 - [实验性包](../experimental/README.zh.md)：第三方 Cua Driver 适配包。
+- [自动电脑操作（Linux）组合包](../experimental/cua-linux-bundle/README.zh.md)：Linux 上手动启用自动电脑操作的可选组合包。
 
 <a id="dev-note"></a>
 ## 开发备注

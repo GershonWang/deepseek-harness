@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Computer use (Linux)",
+    "description": "Enable Computer use on Linux with the Cua Driver native provider. Restart DeepSeek Harness after switching it on."
+  }
+}

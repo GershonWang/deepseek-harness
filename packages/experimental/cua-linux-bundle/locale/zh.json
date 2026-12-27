@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "自动电脑操作（Linux）",
+    "description": "在 Linux 上通过 Cua Driver 原生提供方启用自动电脑操作。开启后需要重启 DeepSeek Harness。"
+  }
+}
