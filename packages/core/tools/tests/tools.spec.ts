@@ -29,7 +29,7 @@ import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'blocker': { kind: 'blocker' } & ContextFormed
     'child': { kind: 'child' } & ContextFormed
@@ -68,7 +68,7 @@ const echoTool = defineTool({
 })
 
 describe('ToolRuntime', () => {
-  it.each([{ mode: 'ptc' }, { maxParallelSubCalls: 4 }])('rejects removed execution configuration %j during plugin mounting', async (config) => {
+  it.each([{ mode: 'native' }, { mode: 'ptc' }, { mode: 'both' }, { maxParallelSubCalls: 4 }])('rejects removed execution configuration %j during plugin mounting', async (config) => {
     const ctx = new Context()
     try {
       await ctx.plugin(PersistedSessionDataService)

@@ -9,13 +9,13 @@ import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { GlobalStandardProps, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { useEffect, useMemo } from 'react'
+import { StrictMode, useEffect, useMemo } from 'react'
 import { useMarkdownDelegate, type MarkdownDelegateFenceInfo, type MarkdownMenuTarget } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   AssistantMessageNode, ChatFlowHookContext, ChatFlowOwnerProps, ChatFlowSlotProps,
   ChatNode, ChatNodeHookContext, ChatNodeOwnerProps, ChatSnapshot, UserActionOwnerProps, UserBeforeOwnerProps,
   ChatViewSlotProps, CommandNode, CompactionSummaryNode, ContextMessageNode, ConversationNode,
-  LegacyConversationSlice, ModelRetryNode, StartedToolCall, SteeringMessageNode,
+  ModelRetryNode, StartedToolCall, SteeringMessageNode,
   ToolCallBlock, ToolResultNode, TurnErrorNode, TurnMaxTokensNode,
   TranscriptViewMode, UserContentInput, UserMessageNode,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -57,7 +57,7 @@ import { formatRunDuration as durationParts } from '../src/client/chat/message-c
 import { ChatSnapshotBuilder } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
 import { ProcessState } from '../src/client/conversation-nodes/process-groups.ts'
 import type { TurnProcessSpec } from '../src/client/contract/turn-process.ts'
-import { chatSnapshotFixture } from './chat-snapshot-fixture.client.ts'
+import { chatSnapshotFixture, type ChatFixtureInput } from './chat-snapshot-fixture.client.ts'
 import { installTurnNavigatorObserver } from './turn-navigator-fixture.ts'
 import { renderReasoningSlot } from './reasoning-component-fixture.tsx'
 import { createUserContentFixture } from './user-content-component-fixture.tsx'
@@ -140,18 +140,18 @@ function makeSessionSource(init: Partial<TestSessionSnapshot> = {}) {
   }
 }
 
-type ChatSlice = Partial<LegacyConversationSlice> & {
-  readonly turnUsages?: NonNullable<Parameters<typeof chatSnapshotFixture>[0]>['turnUsages']
-}
+type ChatSlice = Omit<ChatFixtureInput, 'turnEndReasons'>
 type HarnessUpdate = ChatSlice & Partial<TestSessionSnapshot> & { readonly chat?: ChatSnapshot }
 
 /** Scripted Chat target source, independent from Session lifecycle state. */
 function makeChatSource(init: ChatSlice = {}, snapshot?: ChatSnapshot) {
-  let snap = snapshot ?? chatSnapshotFixture(init)
+  let input = init
+  let snap = snapshot ?? chatSnapshotFixture(input)
   const subs = new Set<() => void>()
   return {
     set: (next: ChatSlice) => {
-      snap = chatSnapshotFixture({ ...snap.legacy, ...next }, snap)
+      input = { ...input, ...next }
+      snap = chatSnapshotFixture(input, snap)
       for (const fn of [...subs]) fn()
     },
     replace: (next: ChatSnapshot) => {
@@ -177,7 +177,7 @@ const user = (seq: number, text: string): UserMessageNode => ({
 })
 const userInTurn = (seq: number, text: string, turn: number): ConversationNode => ({
   ...user(seq, text),
-  // The production Location index owns this association. The legacy fixture
+  // The production Location index owns this association. The component fixture
   // accepts the extra coordinate so component tests can build the same view.
   turn,
 } as unknown as ConversationNode)
@@ -566,6 +566,7 @@ function makeHarness(
     ...allowAllAccess,
     useProjection: (key: string) => {
       const inbox = useTestSession(snapshot => snapshot.testInbox)
+      if (key === 'workingDirectory') return undefined
       return key === 'inbox' ? inbox : outlineValue
     },
     useInput: (() => { throw new Error('unused') }),
@@ -3422,8 +3423,9 @@ describe('ChatView', () => {
     { grouped: false, manualOpen: false }, { grouped: false, manualOpen: true },
     { grouped: true, manualOpen: false }, { grouped: true, manualOpen: true },
   ])('retains paged Turn visibility before and after loading its start (grouped=$grouped, open=$manualOpen)', ({ grouped, manualOpen }) => {
+    const loaded = [reasoningAssistant(2, 'loaded reasoning'), toolResult(3, 'partial'), assistant(4, 'loaded final answer', 1, 2)]
     const source = chatSnapshotFixture({
-      nodes: [reasoningAssistant(2, 'loaded reasoning'), toolResult(3, 'partial'), assistant(4, 'loaded final answer', 1, 2)],
+      nodes: loaded,
       turnEnds: new Map([[1, 5]]),
     })
     const ended = source.timeline.turns.get(1)
@@ -3476,7 +3478,7 @@ describe('ChatView', () => {
     let paged = ended
     act(() => {
       older = chatSnapshotFixture({
-        nodes: [reasoningAssistant(1, 'earlier loaded reasoning'), ...source.legacy.nodes],
+        nodes: [reasoningAssistant(1, 'earlier loaded reasoning'), ...loaded],
         turnEnds: new Map([[1, 5]]),
       }, source)
       const turn = older.timeline.turns.get(1)
@@ -3713,12 +3715,10 @@ describe('ChatView', () => {
   it('the settled footer shows usage only in Detailed mode', () => {
     const first: AssistantMessageNode = {
       kind: 'assistant', seq: 2, time: 2_000, turn: 1, step: 1, blocks: [{ kind: 'text', text: 'mid' }],
-      timing: { stepStartTime: 1_000, firstTokenTime: 2_200, completedTime: 5_200 },
       usage: { outputTokens: 40 },
     }
     const second: AssistantMessageNode = {
       kind: 'assistant', seq: 16, time: 16_000, turn: 1, step: 2, blocks: [{ kind: 'text', text: 'final' }],
-      timing: { stepStartTime: 10_000, firstTokenTime: 10_200, completedTime: 12_200 },
       usage: { outputTokens: 60 },
     }
     const h = makeHarness({
@@ -3774,7 +3774,6 @@ describe('ChatView', () => {
   it('withholds the usage-details trigger when turn usage is outside the window', () => {
     const settled: AssistantMessageNode = {
       kind: 'assistant', seq: 2, time: 2_000, turn: 1, step: 1, blocks: [{ kind: 'text', text: 'answer' }],
-      timing: { stepStartTime: 1_000, firstTokenTime: 2_200, completedTime: 5_200 },
       usage: { outputTokens: 40 },
     }
     const h = makeHarness({
@@ -3792,7 +3791,6 @@ describe('ChatView', () => {
   it('withholds ttft and throughput while the turn is still running', () => {
     const settled: AssistantMessageNode = {
       kind: 'assistant', seq: 2, time: 2_000, turn: 1, step: 1, blocks: [{ kind: 'text', text: 'answer' }],
-      timing: { stepStartTime: 1_000, firstTokenTime: 1_500, completedTime: 2_000 },
       usage: { outputTokens: 10 },
     }
     const h = makeHarness({
@@ -4479,9 +4477,6 @@ describe('ChatView', () => {
     const backButton = view.getByLabelText('回到底部')
     expect(backButton).toBeTruthy()
     expect(view.container.querySelector('[data-chat-following-tail]')).toBeNull()
-    // A host scrollport keeps its scroll anchoring while the reader is away from the tail.
-    expect(view.container.querySelector('[data-conversation-scroll-anchor]')).toBeNull()
-    expect(view.container.querySelector('[data-conversation-overscroll="none"]')).not.toBeNull()
     // Streaming growth must NOT drag a scrolled-away reader down.
     act(() => {
       h.setChat({ partial: { turn: 1, step: 1, blocks: [{ kind: 'text', text: 'grow' }] } })
@@ -4490,7 +4485,6 @@ describe('ChatView', () => {
     fireEvent.click(backButton)
     expect(scroller.scrollTop).toBe(700)
     expect(view.container.querySelector('[data-chat-following-tail]')).not.toBeNull()
-    expect(view.container.querySelector('[data-conversation-scroll-anchor="none"]')).not.toBeNull()
     // At the bottom again: follow re-arms and the button unmounts.
     expect(view.queryByLabelText('回到底部')).toBeNull()
   })
@@ -4864,6 +4858,31 @@ describe('ChatView', () => {
       expect(host.scrollTop).toBe(1500)
     } finally {
       host.remove()
+    }
+  })
+
+  it('marks only the closest scrollport, for as long as it needs each mark', () => {
+    const outer = document.createElement('div')
+    const host = document.createElement('div')
+    for (const element of [outer, host]) element.setAttribute('data-conversation-scroll', '')
+    outer.append(host)
+    document.body.append(outer)
+    installScrollMetrics(host, 2000, 500)
+    const marks = (element: HTMLElement) => ['overscroll', 'scroll-anchor'].map(name => element.getAttribute(`data-conversation-${name}`))
+    try {
+      const h = makeHarness({ nodes: [user(1, 'q'), assistant(2, 'a')] })
+      const view = render(<StrictMode><h.ChatView {...h.props} /></StrictMode>, { container: host })
+      expect(marks(host)).toEqual(['none', 'none'])
+      // The scrollport keeps its scroll anchoring while the reader is away from the tail.
+      readerScroll(host, 100)
+      expect(marks(host)).toEqual(['none', null])
+      fireEvent.click(view.getByLabelText('回到底部'))
+      expect(marks(host)).toEqual(['none', 'none'])
+      expect(marks(outer)).toEqual([null, null])
+      view.unmount()
+      expect(marks(host)).toEqual([null, null])
+    } finally {
+      outer.remove()
     }
   })
 

@@ -33,7 +33,7 @@ async function memoryFixtureContext(): Promise<Context> {
   return fixtureCtx
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
     'ordinary-user-message': { kind: 'ordinary-user-message' } & ContextFormed
@@ -79,6 +79,7 @@ function stubAgentForSession(session: SessionInterface, suppliedCtx?: Context): 
     status: 'idle',
     send: () => {},
     followup: () => {},
+    wake: () => {},
     steer: () => {},
     inject(input) { this.inbox.append('next-step', input) },
     cancel() {},

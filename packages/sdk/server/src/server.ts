@@ -51,7 +51,7 @@ import type {
   SubagentStartedNotification,
 } from '@deepseek-ai/dsh-sdk-protocol'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** SDK prompt with its canonical user time zone, when one was reported or sampled. */
     'sdk-user': { kind: 'user'; clientTimeZone?: string }
@@ -147,14 +147,14 @@ export class HarnessSdkJsonRpcServer {
   private model = 'deepseek-official'
   private reasoningEffort: ReasoningEffortId | undefined
   private maxTokens: number | undefined
-  private llmFiber: { dispose(): Promise<void> } | undefined
-  private authFiber: { dispose(): Promise<void> } | undefined
+  private llmFiber: Pick<Fiber, 'dispose'> | undefined
+  private authFiber: Pick<Fiber, 'dispose'> | undefined
   private readonly sessions = new Map<string, SessionRecord>()
   private readonly sessionCreations = new Map<string, Promise<SessionRecord>>()
   private readonly commandTasks = new Set<Promise<CommandExecution | undefined>>()
   private readonly queryInvocation = new AsyncLocalStorage<QueryActivity>()
   private readonly queryActivities = new Set<QueryActivity>()
-  private readonly goalLifetime: { dispose(): Promise<void> }
+  private readonly goalLifetime: Pick<Fiber, 'dispose'>
   private readonly disposers: (() => void)[] = []
   private shutdownTask: Promise<Record<string, never>> | undefined
   private shuttingDown = false

@@ -15,7 +15,7 @@ import type { CompactionId } from '@deepseek-ai/dsh-compaction/types'
 import { checkpointRowsOf, createLiveSession, MemorySessionDataService, restoreCheckpoint } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { CheckpointRows, DecodedSessionLog } from '@deepseek-ai/dsh-agent-loop-testkit'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }
@@ -244,6 +244,39 @@ describe('tokenUsage session projection', () => {
       outputTokens: 7,
       cacheReadTokens: 11,
       cacheWriteTokens: 1,
+    })
+  })
+
+  it('adds the step\'s next attempt after an attempt that reached its finish chunk', async () => {
+    const { ctx, session } = await harness()
+    session.append('turn/start', { turn: 1 })
+    startStep(session, 1, 1)
+    // A streamed sample of the attempt that the finished attempt record repeats.
+    usageChunk(session, { inputTokens: 10, outputTokens: 2, cacheReadTokens: 3 }, 1, 1)
+    session.append('assistant/attempt', {
+      turn: 1,
+      step: 1,
+      stream: [
+        { type: 'chunk', time: 0, chunk: { type: 'usage', usage: { inputTokens: 10, outputTokens: 2, cacheReadTokens: 3 } } },
+        { type: 'chunk', time: 1, chunk: { type: 'finish', reason: { kind: 'max-tokens' } } },
+      ],
+    })
+    expect(projected(ctx, session)).toEqual({
+      uncachedInputTokens: 10,
+      outputTokens: 2,
+      cacheReadTokens: 3,
+      cacheWriteTokens: 0,
+    })
+
+    // No retry record separates the recovered request from the attempt it replaces.
+    finalUsage(session, { inputTokens: 4, outputTokens: 5, cacheReadTokens: 1 }, 1, 1)
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+    expect(projected(ctx, session)).toEqual({
+      uncachedInputTokens: 14,
+      outputTokens: 7,
+      cacheReadTokens: 4,
+      cacheWriteTokens: 0,
     })
   })
 

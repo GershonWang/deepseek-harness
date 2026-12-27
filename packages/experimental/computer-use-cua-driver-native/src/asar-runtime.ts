@@ -19,7 +19,7 @@ import { dirname, sep } from 'node:path'
 interface ModuleResolver {
   _resolveFilename?: (
     request: string,
-    parent: NodeModule | undefined,
+    parent: NodeJS.Module | undefined,
     isMain?: boolean,
     options?: unknown,
   ) => string
@@ -52,7 +52,7 @@ export async function importCuaDriver(): Promise<typeof import('@trycua/cua-driv
   const resolveFilename = function (
     this: unknown,
     request: string,
-    parent: NodeModule | undefined,
+    parent: NodeJS.Module | undefined,
     isMain?: boolean,
     options?: unknown,
   ): string {

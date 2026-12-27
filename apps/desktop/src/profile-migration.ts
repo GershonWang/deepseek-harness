@@ -234,7 +234,7 @@ export async function readMigrationSource(binName: string, legacyDir: string): P
  * @returns the bundle names a freshly initialized Desktop profile carries.
  */
 function desktopTemplateBundles(): readonly string[] {
-  return PROFILE_TEMPLATES[LEGACY_PROFILE_NAME]?.bundles ?? []
+  return PROFILE_TEMPLATES[LEGACY_PROFILE_NAME].bundles
 }
 
 /**

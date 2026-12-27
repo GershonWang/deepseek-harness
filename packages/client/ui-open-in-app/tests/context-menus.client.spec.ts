@@ -4,7 +4,7 @@ import { Blob as NodeBlob } from 'node:buffer'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/registry.ts'
 import { OpenInAppPathController } from '../src/client/open-path.ts'
 import { OpenInAppController } from '../src/client/controller.ts'
@@ -28,7 +28,7 @@ it('offers image actions on file targets, copies absolute paths, and keeps save 
   const remote = { desktopFiles: {
     canOpen: async () => ({ ok: true as const, value: true }),
     applications: async () => ({ ok: true as const, value: [] }),
-    open: async () => ({ ok: true as const, value: undefined }),
+    open: async () => ({ ok: true as const, value: { opened: true as const } }),
   }, workspaceFiles: {
     stat: async () => ({ ok: true as const, value: { absolutePath: '/workspace/original.svg' } }),
     readBytes: async () => ({ ok: true as const, value: { data: [...new TextEncoder().encode('<svg/>')] } }),

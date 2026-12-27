@@ -174,7 +174,7 @@ export function hasAccessibilityBusAddress(stdout: string): boolean {
 function runCommand(command: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(command, args, { env, timeout: COMMAND_TIMEOUT_MS }, (error, stdout) => {
-      if (error !== null) reject(error)
+      if (error !== null) reject(new Error(`desktop at-spi: command failed: ${error.message}`, { cause: error }))
       else resolve(stdout)
     })
   })
@@ -273,6 +273,7 @@ export async function startLinuxAccessibility(
 
   let disposed = false
   let exited = false
+  const hasExited = (): boolean => exited
   const stderr: string[] = []
   child.stderr?.on('data', (chunk: Buffer) => {
     if (stderr.length < 8) stderr.push(chunk.toString('utf8').trim())
@@ -300,7 +301,7 @@ export async function startLinuxAccessibility(
       if (!exited) {
         child.kill('SIGTERM')
         await Promise.race([exitPromise, new Promise<void>((resolve) => { setTimeout(resolve, STOP_TIMEOUT_MS) })])
-        if (!exited) {
+        if (!hasExited()) {
           child.kill('SIGKILL')
           await exitPromise
         }

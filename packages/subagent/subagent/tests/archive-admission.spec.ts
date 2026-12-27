@@ -46,6 +46,7 @@ async function liveAgent(ctx: Context, session: Session, initial: AgentStatus): 
     ctx,
     send: () => {},
     followup: () => {},
+    wake: () => {},
     steer: () => {},
     inject: () => {},
     cancel: (cause, options) => { cancels.push([cause, options]) },
@@ -71,8 +72,8 @@ function ask(ctx: Context, sessionId: SessionId): Promise<readonly SessionActivi
   return ctx.waterfall('workspace/session-activity', { sessionId }, () => Promise.resolve([]))
 }
 
-function stop(ctx: Context, sessionId: SessionId): Promise<void> {
-  return ctx.parallel('workspace/session-stop', { sessionId })
+function stop(ctx: Context, ...sessionIds: SessionId[]): Promise<void> {
+  return ctx.parallel('workspace/session-stop', { sessionIds })
 }
 
 function proposed(ctx: Context, agent: Agent) {

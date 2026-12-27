@@ -66,7 +66,7 @@ describe('forge-github plugin', () => {
     const context = await forge()
     await context.plugin(ForgeGitHub, { hosts: ['github.com', 'ghe.corp.example'] })
 
-    expect(context.forge.viewerSources()).toEqual([{
+    expect(context.forge.viewer.sources()).toEqual([{
       forge: 'github', hosts: ['github.com', 'ghe.corp.example'], filters: new Set(['review-requested', 'authored', 'involved']), maxItems: 50,
     }])
   })
@@ -156,6 +156,17 @@ describe('forge-github plugin', () => {
     })
   })
 
+  it('reports tool-missing on every platform when no file has the name of a bare ghCommand', async () => {
+    const context = await forge()
+    await context.plugin(ForgeGitHub, { ghCommand: 'dsh-forge-github-spec-absent-gh' })
+    const signal = new AbortController().signal
+    const missing = 'gh was not found: dsh-forge-github-spec-absent-gh'
+
+    await expect(context.forge.readiness({ forge: 'github', host: 'github.com' }, signal))
+      .resolves.toEqual({ state: 'tool-missing', message: missing, signIn: null })
+    await expect(context.forge.viewer.count('github', 'github.com', signal)).resolves.toEqual({ code: 'tool-missing', message: missing })
+  })
+
   it('does not apply timer limits to the output byte budget', async () => {
     const context = await forge()
     await context.plugin(ForgeGitHub, { maxOutputBytes: 2_147_483_648 })
@@ -168,8 +179,9 @@ function otherProvider(): Parameters<Context['forge']['register']>[0] {
   const never = (): never => { throw new Error('not called') }
   return {
     forge: 'gitlab', hosts: [], label: 'GitLab', changeRequestNoun: 'merge-request',
-    repositoryFromRemote: () => undefined, changeRequestFromUrl: () => undefined, changeRequestUrl: never, fetch: never,
-    findByHead: never, readiness: never, markReady: never, merge: never, diff: never, fileText: never, fileUrl: never,
+    repositoryFromRemote: () => undefined, changeRequestFromUrl: () => undefined, changeRequestUrl: never,
+    findByHead: never, readiness: never,
+    status: { fetch: never }, actions: { markReady: never, merge: never }, code: { diff: never, fileText: never, fileUrl: never },
   }
 }
 
@@ -182,8 +194,8 @@ describe.skipIf(process.platform === 'win32')('forge-github plugin status querie
   })
 
   /**
-   * A `gh` that appends the pull request numbers of each query to a log and answers `node` for each; a query that
-   * names pull request `hangOn` never answers.
+   * A `gh` that appends the pull request numbers of each query, read from standard input, to a log and answers `node`
+   * for each; a query that names pull request `hangOn` never answers.
    */
   async function recordingGh(
     node: Record<string, unknown>, hangOn?: number,
@@ -194,7 +206,7 @@ describe.skipIf(process.platform === 'win32')('forge-github plugin status querie
     const log = join(root, 'queries.log')
     await writeFile(command, [
       '#!/bin/sh',
-      'numbers=$(printf "%s" "$*" | grep -o "pullRequest(number: [0-9]*)" | grep -o "[0-9]*" | tr "\\n" " ")',
+      'numbers=$(grep -o "pullRequest(number: [0-9]*)" | grep -o "[0-9]*" | tr "\\n" " ")',
       `printf "%s\\n" "$numbers" >> ${JSON.stringify(log)}`,
       ...hangOn === undefined ? [] : [`case " $numbers" in *" ${hangOn} "*) exec sleep 60;; esac`],
       'fields=""; index=0',
@@ -223,8 +235,8 @@ describe.skipIf(process.platform === 'win32')('forge-github plugin status querie
     const seen = new Set<ChangeRequestKey>()
 
     for (const ref of Array.from({ length: count }, (_, index) => pull(index + 1))) {
-      if (level === 'brief') context.forge.watchBrief(ref, update => void ('brief' in update && seen.add(update.key)))
-      else context.forge.watch(ref, update => void ('snapshot' in update && seen.add(update.key)))
+      if (level === 'brief') context.forge.status.watchBrief(ref, update => void ('brief' in update && seen.add(update.key)))
+      else context.forge.status.watch(ref, update => void ('snapshot' in update && seen.add(update.key)))
     }
 
     await vi.waitFor(() => { expect(seen.size).toBe(count) }, { timeout: 10_000 })
@@ -242,7 +254,7 @@ describe.skipIf(process.platform === 'win32')('forge-github plugin status querie
     const outcomes = new Map<number, string>()
 
     for (const number of [1, 2, 3, 4]) {
-      context.forge.watch(pull(number), (update) => { outcomes.set(number, 'failure' in update ? update.failure.code : 'snapshot') })
+      context.forge.status.watch(pull(number), (update) => { outcomes.set(number, 'failure' in update ? update.failure.code : 'snapshot') })
     }
 
     await vi.waitFor(() => { expect(outcomes.size).toBe(4) }, { timeout: 30_000 })

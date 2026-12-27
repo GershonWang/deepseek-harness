@@ -23,8 +23,10 @@ it('creates a discoverable version 1 default file on first launch without touchi
   const { userData, path } = fixture()
   rmSync(join(userData, 'desktop'), { recursive: true })
   writeFileSync(join(userData, 'keybindings.json'), 'existing shortcuts\n')
-  expect(await readDesktopSettings(userData)).toEqual({ updates: { allowTestAuthPopupWindow: false }, window: undefined })
-  expect(readFileSync(path, 'utf8')).toBe('{\n  "version": "1",\n  "updates": {\n    "allowTestAuthPopupWindow": false\n  }\n}\n')
+  expect(await readDesktopSettings(userData)).toEqual({
+    linuxTrayEnabled: true, updates: { allowTestAuthPopupWindow: false }, window: undefined,
+  })
+  expect(readFileSync(path, 'utf8')).toBe('{\n  "version": "1",\n  "updates": {\n    "allowTestAuthPopupWindow": false,\n    "channel": "stable"\n  }\n}\n')
   expect(readFileSync(join(userData, 'keybindings.json'), 'utf8')).toBe('existing shortcuts\n')
 })
 
@@ -42,7 +44,7 @@ it('migrates unversioned documents to version 1 and resets legacy nightly prefer
 it('loads explicit opt-in and opt-out on version 1 documents without rewriting them or changing an earlier snapshot', async () => {
   const { userData, path } = fixture()
   for (const allow of [true, false]) {
-    const raw = JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: allow }, custom: 'preserve' })
+    const raw = JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: allow, channel: 'develop' }, custom: 'preserve' })
     writeFileSync(path, raw)
     expect((await readDesktopSettings(userData)).updates.allowTestAuthPopupWindow).toBe(allow)
     expect(readFileSync(path, 'utf8')).toBe(raw)
@@ -92,8 +94,9 @@ it('continues with defaults even when warning output fails', async () => {
 it('restores the saved window geometry next to the popup preference', async () => {
   const { userData, path } = fixture()
   const window = { width: 1000, height: 700, x: 120, y: 80, maximized: true }
-  writeFileSync(path, JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: true }, window }))
+  writeFileSync(path, JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: true, channel: 'stable' }, window }))
   expect(await readDesktopSettings(userData)).toEqual({
+    linuxTrayEnabled: true,
     updates: { allowTestAuthPopupWindow: true },
     window,
   })
@@ -102,12 +105,37 @@ it('restores the saved window geometry next to the popup preference', async () =
 it('ignores a corrupt window entry without suspending the popup preference or rewriting the file', async () => {
   const { userData, path } = fixture()
   // 几何字段级校验独立完成：坏坐标只退回默认尺寸，弹窗偏好仍按文件内容生效。
-  const raw = JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: true }, window: { width: 'wide' } })
+  const raw = JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: true, channel: 'stable' }, window: { width: 'wide' } })
   writeFileSync(path, raw)
   expect(await readDesktopSettings(userData)).toEqual({
+    linuxTrayEnabled: true,
     updates: { allowTestAuthPopupWindow: true },
     window: undefined,
   })
   expect(console.warn).not.toHaveBeenCalled()
+  expect(readFileSync(path, 'utf8')).toBe(raw)
+})
+
+it('reads the Linux tray switch independently from update preferences', async () => {
+  const { userData, path } = fixture()
+  writeFileSync(path, '{"version":"1","linuxTrayEnabled":false,"updates":{"channel":"stable"}}')
+  expect((await readDesktopSettings(userData)).linuxTrayEnabled).toBe(false)
+})
+
+it('keeps valid update preferences when the invalid tray setting warning fails', async () => {
+  const { userData, path } = fixture()
+  writeFileSync(path, '{"version":"1","linuxTrayEnabled":"false","updates":{"allowTestAuthPopupWindow":true,"channel":"stable"}}')
+  vi.mocked(console.warn).mockImplementation(() => { throw new Error('output unavailable') })
+  expect(await readDesktopSettings(userData)).toEqual({
+    linuxTrayEnabled: true, updates: { allowTestAuthPopupWindow: true }, window: undefined,
+  })
+  expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('linuxTrayEnabled'))
+})
+
+it('leaves legacy settings untouched when the tray preference is invalid', async () => {
+  const { userData, path } = fixture()
+  const raw = '{"linuxTrayEnabled":"false","updates":{"channel":"nightly"}}'
+  writeFileSync(path, raw)
+  expect((await readDesktopSettings(userData)).linuxTrayEnabled).toBe(true)
   expect(readFileSync(path, 'utf8')).toBe(raw)
 })

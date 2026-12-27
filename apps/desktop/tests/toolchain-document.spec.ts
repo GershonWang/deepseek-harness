@@ -160,7 +160,7 @@ async function openDocument(installed: ReadonlyArray<{ id: string; version: stri
       Reflect.set(window, 'dshToolchain', bridge)
     },
   })
-  await new Promise<void>(resolveLoad => dom.window.addEventListener('load', () => resolveLoad()))
+  await new Promise<void>((resolveLoad) => { dom.window.addEventListener('load', () => { resolveLoad() }) })
   const settle = async () => { await new Promise(resolveTick => setTimeout(resolveTick, 0)) }
 
   return {
@@ -186,7 +186,7 @@ async function openDocument(installed: ReadonlyArray<{ id: string; version: stri
         .find(candidate => candidate.querySelector('.card-name')?.textContent === name)
       const button = [...(card?.querySelectorAll('button') ?? [])]
         .find(candidate => candidate.textContent === label)
-      ;(button as HTMLButtonElement | undefined)?.click()
+      button?.click()
     },
     settle,
   }

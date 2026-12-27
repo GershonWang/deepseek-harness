@@ -9,6 +9,7 @@ import {
   createEveryScheduleRecord,
   createWeeklyScheduleRecord,
 } from '../src/domain.ts'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import type { ScheduleId } from '../src/types.ts'
 import { createRRuleScheduleRecord } from '../src/domain.ts'
 import { scheduleDomain, scheduleTaskSchema } from '../src/storage.ts'
@@ -176,6 +177,25 @@ it('keeps a pending per-run Session identity across descriptive edits and drops 
   expect(test.createSession).toHaveBeenLastCalledWith({ sessionId: expect.any(String) as string, cwd: '/other' })
 })
 
+it.each(['new_once', 'new'] as const)('stores a %s target that names an existing Workspace and rejects one that names none', async (kind) => {
+  const test = await setup()
+  const project = brandString<WorkspaceId>('project')
+  const request = (workspaceId: WorkspaceId) => ({
+    title: 'Placed', prompt: 'Prompt', timing: { kind: 'rrule', rrule: daily }, target: { kind, create: { workspaceId } },
+  } as const)
+  // Without a Workspace registry no Workspace exists.
+  await expect(test.service.remoteCreate(request(project))).rejects.toMatchObject({
+    code: 'schedule/input-invalid', message: 'target project "project" does not exist.', details: { code: 'invalid_rule' },
+  })
+  test.ctx.provide('workspaceRegistry', { get: (id: WorkspaceId) => id === project ? { id } : undefined, archivedSessionIds: [] })
+  await expect(test.service.remoteCreate(request(brandString<WorkspaceId>('gone')))).rejects.toMatchObject({
+    code: 'schedule/input-invalid', message: 'target project "gone" does not exist.',
+  })
+  const created = await test.service.remoteCreate(request(project))
+  expect(created.target).toMatchObject({ kind, create: { workspaceId: project } })
+  expect((await test.service.list({})).total).toBe(1)
+})
+
 it('rejects a missing designated Session before storing the task', async () => {
   const test = await setup()
   const target = { kind: 'session', sessionId: brandString<SessionId>('missing') } as const
@@ -330,7 +350,9 @@ it('rejects invalid rules, empty creation values, empty updates, and pagination 
   })).rejects.toMatchObject({
     code: 'schedule/input-invalid', message: expect.stringContaining('explicit TZID') as string, details: { code: 'invalid_rule' },
   })
-  for (const create of [{ cwd: '' }, { agentPreset: '' }]) {
+  const project = brandString<WorkspaceId>('project')
+  // A creation target names a Workspace or a directory, never both.
+  for (const create of [{ cwd: '' }, { agentPreset: '' }, { workspaceId: brandString<WorkspaceId>('') }, { workspaceId: project, cwd: '/other' }]) {
     await expect(service.remoteCreate({ title: 'Empty', prompt: 'Empty', timing: { kind: 'rrule', rrule: daily }, target: { kind: 'new_once', create } }))
       .rejects.toMatchObject({ code: 'schedule/input-invalid', details: { code: 'invalid_rule' } })
   }
@@ -503,25 +525,32 @@ it('tells other live involved Sessions about Session-bound updates and deletions
   expect(test.resolve).not.toHaveBeenCalled()
 })
 
-it('stops the Host tasks of an archived Session and tells the other live involved Sessions', async () => {
+it('stops the Host tasks of every stopped Session without a change notice', async () => {
   const test = await setup()
   const editor = await agentFor(test.ctx, 'editor')
   const archived = await agentFor(test.ctx, 'archived')
+  const nested = await agentFor(test.ctx, 'nested')
   await registerTestAgent(test.ctx, editor)
   await registerTestAgent(test.ctx, archived)
+  await registerTestAgent(test.ctx, nested)
   const stopped = await test.service.create({
     title: 'Stopped', prompt: 'Prompt', timing: { kind: 'rrule', rrule: daily }, target: { kind: 'session', sessionId: archived.session.id },
+  }, editor.session.id)
+  await test.service.create({
+    title: 'Nested', prompt: 'Prompt', timing: { kind: 'rrule', rrule: daily }, target: { kind: 'session', sessionId: nested.session.id },
   }, editor.session.id)
   const kept = await test.service.remoteCreate({ title: 'Kept', prompt: 'Prompt', timing: { kind: 'rrule', rrule: daily }, target: { kind: 'new' } })
   const activity = () => test.ctx.waterfall('workspace/session-activity', { sessionId: archived.session.id }, () => Promise.resolve([]))
   expect(await activity()).toEqual([{ kind: 'schedule', items: [{ id: stopped.id, label: 'Stopped' }] }])
-  await test.ctx.parallel('workspace/session-stop', { sessionId: archived.session.id })
+  await test.ctx.parallel('workspace/session-stop', { sessionIds: [archived.session.id, nested.session.id] })
   expect((await test.service.list({})).items.map(item => item.id)).toEqual([kept.id])
   expect(await activity()).toEqual([])
-  // The archived Session caused the stop, so only the editor hears about the deletion.
+  // Notices are delivered in order, so a later notice to the editor proves the stop queued none.
+  await test.service.create({
+    title: 'Later', prompt: 'Prompt', timing: { kind: 'rrule', rrule: daily }, target: { kind: 'session', sessionId: editor.session.id },
+  }, archived.session.id)
   await vi.waitFor(() => { expect(editor.inject).toHaveBeenCalledOnce() })
-  expect(notices(editor)).toEqual([expect.stringContaining('change: deleted')])
-  expect(notices(archived)).toEqual([expect.stringContaining('change: created')])
+  expect(notices(editor)).toEqual([expect.stringContaining('change: created')])
 })
 
 it('commits runtime delivery through the service and exposes its receipt', async () => {
