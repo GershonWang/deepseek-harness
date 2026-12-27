@@ -6,7 +6,7 @@
  * 桌面条目用于应用匹配，`systemd-run --user` 用于在宿主命名空间启动应用。
  * 没有声明通道时不会启用，`list_apps` 和 `launch_app` 保持 Cua Driver 原生行为。
  *
- * @module @deepseek-ai/dsh-experimental-computer-use-cua-driver-native/linux-host
+ * @module @deepseek-ai/dsh-cua-driver-native/linux-host
  */
 
 import { spawn } from 'node:child_process'

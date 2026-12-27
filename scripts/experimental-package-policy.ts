@@ -6,7 +6,6 @@
  * experimental name only through this map.
  */
 export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
-  'packages/experimental/cua-linux-bundle': '@deepseek-ai/dsh-cua-linux-bundle',
   'packages/experimental/exec-host-local': '@deepseek-ai/dsh-exec-host-local',
   'packages/experimental/exec-host-ssh-config': '@deepseek-ai/dsh-exec-host-ssh-config',
   'packages/experimental/exec-host': '@deepseek-ai/dsh-exec-host',
@@ -69,7 +68,6 @@ export const LEGACY_PREFIXED_EXPERIMENTAL_PACKAGE_DIRECTORIES: readonly string[]
   'packages/experimental/client-ui-stats',
   'packages/experimental/client-ui-voice-input',
   'packages/experimental/computer-use-cua-driver-mcp',
-  'packages/experimental/computer-use-cua-driver-native',
   'packages/experimental/cot-translation-bundle',
   'packages/experimental/forge',
   'packages/experimental/forge-bundle',

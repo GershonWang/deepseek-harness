@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "コンピューター操作（Linux）",
-    "description": "Linux で Cua Driver ネイティブプロバイダーを使ってコンピューター操作を有効にします。有効にした後は DeepSeek Harness を再起動してください。"
-  }
-}

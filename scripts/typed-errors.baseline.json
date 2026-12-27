@@ -2859,7 +2859,7 @@
   "packages/experimental/client-ui-voice-input/src/client/audio.ts": {
     "04188300cd02fae956daf606395ac39f69ffdf9e2d7b60e04b7bfb0cec6eaad7": 1
   },
-  "packages/experimental/computer-use-cua-driver-native/src/index.ts": {
+  "packages/computer-use/cua-driver-native/src/index.ts": {
     "052e8aba7e7ce648f939fc061a7af87dbf1223c0edfaf87b7ea93367dd653128": 1,
     "607842009a37cc03c99a637eb2a5e5c91d98f91e8f12bf2b4066b638048b66c1": 1
   },

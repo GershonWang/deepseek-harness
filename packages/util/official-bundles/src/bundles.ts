@@ -52,13 +52,13 @@ export const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
   // The Web composition mounts the DeepSeek chat import row itself; the package stays installed as its plugin
   // ([upgrade guide](../../../../docs/upgrade-guide/v0.2.3-alpha.4/deepseek-chat-import-bundle-retired/guide.md)).
   '@deepseek-ai/dsh-deepseek-chat-import',
+  // The Web composition mounts the Linux Cua Driver provider under the built-in Computer use switch
+  // ([upgrade guide](../../../../docs/upgrade-guide/v0.4.0-rc.1/linux-cua-built-in-switch/guide.md)).
+  '@deepseek-ai/dsh-cua-linux-bundle',
 ])
 
 /** The bundle list a `dsh plugin` init uses for a name with no shipped template. */
 export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-base']
-
-/** Optional Linux Computer use bundle; selecting it is the explicit opt-in for the Cua Driver provider. */
-export const LINUX_CUA_BUNDLE = '@deepseek-ai/dsh-cua-linux-bundle'
 
 /**
  * The bundles the dsh installation ships for a person to switch on: each a
@@ -71,7 +71,6 @@ export const LINUX_CUA_BUNDLE = '@deepseek-ai/dsh-cua-linux-bundle'
 export const OPTIONAL_BUNDLES = [
   '@deepseek-ai/dsh-timeline',
   '@deepseek-ai/dsh-office-frame-forwarding-bundle',
-  '@deepseek-ai/dsh-cua-linux-bundle',
   '@deepseek-ai/dsh-experimental-session-search',
   '@deepseek-ai/dsh-experimental-terminal-bundle',
   '@deepseek-ai/dsh-experimental-badge-skill-bundle',

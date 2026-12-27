@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-27-linux-cua-built-in-switch.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-27-linux-cua-built-in-switch.md
+/agent-note-mount-linux-computer-use-under-the-built-in-switch:
+  en: 049c3006f8440523
+  zh: e171bcc9b14da5e9
+/agent-note-mount-linux-computer-use-under-the-built-in-switch/problem:
+  en: 0f1600397c1f7517
+  zh: 72b53ecf39558fd3
+/agent-note-mount-linux-computer-use-under-the-built-in-switch/decision:
+  en: 0067d9098284a6c9
+  zh: 3aff178133c14b8d
+/agent-note-mount-linux-computer-use-under-the-built-in-switch/alternatives-considered:
+  en: 69881ae84e3104ec
+  zh: 429d894acc79fa3e
+/agent-note-mount-linux-computer-use-under-the-built-in-switch/consequences:
+  en: a36421d056311df2
+  zh: 2f845f5e53d5f81a

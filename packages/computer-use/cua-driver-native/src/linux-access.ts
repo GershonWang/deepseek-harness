@@ -6,7 +6,7 @@
  * {@link ApplicationAccess}、{@link SystemInputControl} 与 {@link CuaAccess}，
  * 让 Linux 提供方拥有与 macOS/Windows 一致的应用授权、系统输入门槛和 `cuaAccess` 远程方法。
  *
- * @module @deepseek-ai/dsh-experimental-computer-use-cua-driver-native/linux-access
+ * @module @deepseek-ai/dsh-cua-driver-native/linux-access
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -39,7 +39,10 @@ export interface LinuxCuaAccessConfig {
   /** 应用授权与系统输入确认的等待毫秒数；`false` 表示一直等待。 */
   approvalTimeoutMs: number | false
   /** 首次启动时导入画像存储的长期应用授权。 */
-  allowedApps: Array<Omit<CuaApplicationGrant, 'id'> & { id: string }>
+  allowedApps: Array<Omit<CuaApplicationGrant, 'id'> & {
+    /** 原生应用身份摘要，与共享授权类型一致，为 64 位小写十六进制字符串。 */
+    id: string
+  }>
   /** 原生操作与画像锁等待预算，毫秒。 */
   timeoutMs: number
 }

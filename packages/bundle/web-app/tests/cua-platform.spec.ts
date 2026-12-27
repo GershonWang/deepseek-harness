@@ -64,16 +64,20 @@ it('boots the Web Computer Use rows after an explicit skip and enables the next 
   expect(spawn).not.toHaveBeenCalled()
 })
 
-it.each(['darwin', 'win32'])('loads the exported patch directly on %s and selects its native provider', async (platform) => {  const patch = parseEntryYaml(await readFile(new URL('../cua.patch.yml', import.meta.url), 'utf8')) as { insert: EntryOptions[] }[]
+it.each(['darwin', 'win32', 'linux'])('loads the exported patch directly on %s and selects its native provider', async (platform) => {  const patch = parseEntryYaml(await readFile(new URL('../cua.patch.yml', import.meta.url), 'utf8')) as { insert: EntryOptions[] }[]
   const rows = patch[0]!.insert.find(entry => entry.id === 'cua-runtime')!.config as EntryOptions[]
   const ui = patch[0]!.insert.find(entry => entry.id === 'ui-cua')!
-  expect(interpolate({ process: { platform } }, ui.disabled)).toBe(false)
+  expect(Boolean(interpolate({ process: { platform } }, ui.disabled))).toBe(false)
   for (const id of ['cua-macos', 'cua-windows']) {
     const row = rows.find(entry => entry.id === id)
     expect(row?.name).toBe(`@deepseek-ai/dsh-${id}`)
     expect(row?.config).toEqual({ agentPreset: 'ptc' })
   }
-  expect(rows.find(entry => entry.id === 'cua-driver-native')).toBeUndefined()
+  const driver = rows.find(entry => entry.id === 'cua-driver-native')!
+  expect(driver.name).toBe('@deepseek-ai/dsh-cua-driver-native')
+  expect(driver.inject).toEqual(['cuaEnabled'])
+  expect(interpolate({ process: { platform } }, driver.disabled)).toBe(platform !== 'linux')
+  const providerId = platform === 'darwin' ? 'cua-macos' : platform === 'win32' ? 'cua-windows' : 'cua-driver-native'
   const ctx = new Context()
   await ctx.plugin(Loader)
   if (!ctx.loader.internal) throw new Error('Loader module importer is unavailable')
@@ -102,23 +106,24 @@ it.each(['darwin', 'win32'])('loads the exported patch directly on %s and select
     expect(imports.includes('@deepseek-ai/dsh-computer-use')).toBe(true)
     expect(imports.includes('@deepseek-ai/dsh-cua-macos')).toBe(platform === 'darwin')
     expect(imports.includes('@deepseek-ai/dsh-cua-windows')).toBe(platform === 'win32')
-    if (platform === 'darwin') {
-      await disable?.()
-      await ctx.loader.await()
-      expect([...ctx.loader.entries()].some(entry => entry.options.id === 'cua-macos')).toBe(false)
-    }
+    expect(imports.includes('@deepseek-ai/dsh-cua-driver-native')).toBe(platform === 'linux')
+    await disable?.()
+    await ctx.loader.await()
+    expect([...ctx.loader.entries()].some(entry => entry.options.id === providerId)).toBe(false)
   } finally {
     await ctx.fiber.dispose()
     imported.mockRestore()
   }
 })
 
-it('keeps Linux Computer use opt-in and disables Linux preview features in the Web patch', async () => {
+it('enables the Linux Cua Driver provider while keeping Linux preview features disabled in the Web patch', async () => {
   const patch = parseEntryYaml(await readFile(new URL('../cua.patch.yml', import.meta.url), 'utf8')) as { insert: EntryOptions[] }[]
   const ui = patch[0]!.insert.find(entry => entry.id === 'ui-cua')!
-  expect(interpolate({ process: { platform: 'linux' } }, ui.disabled)).toBe(true)
+  expect(Boolean(interpolate({ process: { platform: 'linux' } }, ui.disabled))).toBe(false)
   const rows = patch[0]!.insert.find(entry => entry.id === 'cua-runtime')!.config as EntryOptions[]
-  expect(rows.find(entry => entry.id === 'cua-driver-native')).toBeUndefined()
+  const driver = rows.find(entry => entry.id === 'cua-driver-native')!
+  expect(interpolate({ process: { platform: 'linux' } }, driver.disabled)).toBe(false)
+  expect(interpolate({ process: { platform: 'darwin' } }, driver.disabled)).toBe(true)
   for (const id of ['app-cast', 'cua-animations']) {
     const row = rows.find(entry => entry.id === id)!
     expect(interpolate({ process: { platform: 'linux' } }, row.disabled)).toBe(true)

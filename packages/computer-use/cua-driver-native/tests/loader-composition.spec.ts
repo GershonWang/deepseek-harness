@@ -79,7 +79,7 @@ it('loads from cordis.yml and logs the native screenshot before the next model r
     ['@deepseek-ai/dsh-agent-loop', AgentLoop],
     ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
     ['@deepseek-ai/dsh-computer-use', ComputerUseRegistry],
-    ['@deepseek-ai/dsh-experimental-computer-use-cua-driver-native', NativeProvider],
+    ['@deepseek-ai/dsh-cua-driver-native', NativeProvider],
     ['@deepseek-ai/dsh-user-questions', UserQuestions],
   ])
   await writeFile(configPath, [...modules.keys()].flatMap(name => [

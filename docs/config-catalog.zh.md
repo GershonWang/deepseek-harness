@@ -1231,6 +1231,41 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-cua-animations -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cua-driver-native -->
+<a id="deepseek-aidsh-cua-driver-native"></a>
+
+## `@deepseek-ai/dsh-cua-driver-native`
+
+- `inject`: `computerUse` · `tools` · `systemPrompt` · `agents`
+- `refs`: [`CuaApplicationGrant`](subsystems/computer-use.zh.md)
+- `source`: [`packages/computer-use/cua-driver-native/src/index.ts`](../packages/computer-use/cua-driver-native/src/index.ts)
+
+```ts config-catalog
+/** Linux Cua Driver 的授权、系统输入与画像配置。 */
+export interface Config extends LinuxCuaAccessConfig {
+  /** 玲珑宿主启动器的早期失败观察窗口，毫秒；无宿主逃逸通道时不生效。 */
+  hostLaunchWatchMs: number
+}
+
+/** Linux 提供方暴露的授权与系统输入配置。 */
+export interface LinuxCuaAccessConfig {
+  /** 覆盖用户画像中的系统输入偏好；两者都未设置时禁止系统键鼠输入。 */
+  blockSystemInput?: boolean | undefined
+  /** 显式请求系统键鼠输入前是否在每个存活会话询问一次。 */
+  requireSystemInputApproval: boolean
+  /** 应用授权与系统输入确认的等待毫秒数；`false` 表示一直等待。 */
+  approvalTimeoutMs: number | false
+  /** 首次启动时导入画像存储的长期应用授权。 */
+  allowedApps: Array<Omit<CuaApplicationGrant, 'id'> & {
+    /** 原生应用身份摘要，与共享授权类型一致，为 64 位小写十六进制字符串。 */
+    id: string
+  }>
+  /** 原生操作与画像锁等待预算，毫秒。 */
+  timeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-cua-driver-native -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cua-macos -->
 <a id="deepseek-aidsh-cua-macos"></a>
 
@@ -6889,7 +6924,6 @@ export interface Config {
 | `@deepseek-ai/dsh-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-stats` | — | [`packages/experimental/client-ui-stats/src/index.ts`](../packages/experimental/client-ui-stats/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
-| `@deepseek-ai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
 | `@deepseek-ai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |

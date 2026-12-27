@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-DSH Computer Use observes and operates applications on macOS, Windows, and Linux. Linux uses the experimental Cua Driver native provider through the optional **Computer use (Linux)** bundle and requires enabling that bundle before use; its shared registry allows one desktop provider per composition.
+DSH Computer Use observes and operates applications on macOS, Windows, and Linux. The Web composition selects the Cua Driver native provider on Linux under the same built-in **Computer use** switch; its shared registry allows one desktop provider per composition.
 
 ## Table of Contents
 
@@ -30,6 +30,7 @@ Choose one provider and mount the shared registration service.
 | [CUA](cua/README.md) | Application/window objects, authorized execution, and permission controls. | `ctx.cuaAccess` |
 | [macOS CUA](cua-macos/README.md) | Swift native execution and platform preparation. | `ctx.computerUse` |
 | [Windows CUA](cua-windows/README.md) | Native application and window operations through Windows UI Automation. | `ctx.computerUse` |
+| [Cua Driver native](cua-driver-native/README.md) | Cua Driver's own native tools through the npm SDK. | `ctx.computerUse` |
 | [`cua-mcp`](cua-mcp/README.md) | Computer Use as an MCP stdio server for external agent harnesses, served by the `cua-mcp` profile | — |
 | [`app-cast`](app-cast/README.md) | Preview the windows operated by a Session in Desktop | — |
 | [`cua-animations`](cua-animations/README.md) | Draw a border and pointer on the windows that Computer Use operates | — |
@@ -40,7 +41,6 @@ Choose one provider and mount the shared registration service.
 - [Computer use](../../docs/subsystems/computer-use.md) — capability ownership and provider choices.
 - [Computer Use](cua/README.md) — enable native CUA and access its permission controls.
 - [Experimental packages](../experimental/README.md) — third-party Cua Driver adapters.
-- [Computer use (Linux) bundle](../experimental/cua-linux-bundle/README.md) — the optional bundle that opts Linux into Computer use.
 
 <a id="dev-note"></a>
 ## Dev Note

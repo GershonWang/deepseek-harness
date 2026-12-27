@@ -1,6 +1,6 @@
 /**
  * Computer use through the in-process Cua Driver native SDK and its own tools.
- * @module @deepseek-ai/dsh-experimental-computer-use-cua-driver-native
+ * @module @deepseek-ai/dsh-cua-driver-native
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -24,7 +24,7 @@ import { LinuxHostApplicationBridge, linuxHostChannelOf } from './linux-host.ts'
 export { CuaDriverError, type CuaDriverErrorCode } from './error.ts'
 
 /** Cordis plugin identity for the native Cua Driver provider. */
-export const name = 'experimental-computer-use-cua-driver-native'
+export const name = 'cua-driver-native'
 
 /** Services required before the native runtime can publish tools. */
 export const inject = ['computerUse', 'tools', 'systemPrompt', 'agents']

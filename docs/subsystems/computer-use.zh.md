@@ -4,7 +4,7 @@
 
 计算机操作让模型通过配置的提供方观察并操作本地桌面。DSH 的共享能力称为 **computer use（计算机操作）**；**Cua Driver** 是上游实现的名称。
 
-[Computer Use](../../packages/computer-use/cua/README.zh.md) 在 macOS 和 Windows 上可用且默认开启。Linux 通过可选的**自动电脑操作（Linux）**组合包使用实验性的 Cua Driver 原生提供方；在**插件 → 实验性插件 → 更多**中启用并重启 DeepSeek Harness 后，**插件 → 内置插件配置**下才会出现**自动电脑操作**开关。
+[Computer Use](../../packages/computer-use/cua/README.zh.md) 在 macOS、Windows 和 Linux 上可用且默认开启，由**插件 → 内置插件配置**中的**自动电脑操作**开关控制。
 
 macOS、Windows 和 Linux 提供方都通过[共享 CUA 库](../../packages/computer-use/cua/README.zh.md#use-this-package)检查配置中指定或已保存的应用授权。需要用户决定时，共享库通过 User Questions 询问用户。
 
@@ -28,16 +28,16 @@ Host 插件通过 [`cua/*` 事件](#cua-events)观察 CUA 的操作。`cua/opera
 
 ## 选择提供方
 
-在同一组合中挂载 [`dsh-computer-use`](../../packages/computer-use/computer-use/README.zh.md) 和一个提供方。Web 组合在 macOS 上使用 macOS CUA，在 Windows 上使用 Windows CUA；Linux 上由可选的**自动电脑操作（Linux）**组合包加入实验性的 Cua Driver 原生提供方。自定义组合也可以直接挂载提供方。
+在同一组合中挂载 [`dsh-computer-use`](../../packages/computer-use/computer-use/README.zh.md) 和一个提供方。Web 组合在 macOS 上使用 macOS CUA，在 Windows 上使用 Windows CUA，在 Linux 上使用 Cua Driver 原生提供方。自定义组合也可以直接挂载提供方。
 
 | 提供方 | 运行时 |
 |---|---|
 | [macOS CUA](../../packages/computer-use/cua-macos/README.zh.md) | 使用 macOS 辅助功能的 Swift helper |
 | [Windows CUA](../../packages/computer-use/cua-windows/README.zh.md) | 使用 Windows UI Automation 的 .NET helper |
 | [Cua Driver MCP](../../packages/experimental/computer-use-cua-driver-mcp/README.zh.md) | 通过 MCP 连接已安装的 `cua-driver` 可执行文件 |
-| [Cua Driver 原生](../../packages/experimental/computer-use-cua-driver-native/README.zh.md) | 随 npm 依赖安装的平台原生运行时 |
+| [Cua Driver 原生](../../packages/computer-use/cua-driver-native/README.zh.md) | 随 npm 依赖安装的平台原生运行时 |
 
-两个 Cua Driver 提供方都是公开发布到 npm 的实验性包。显式挂载其中一个即可使用它的上游工具目录。共享服务只注册名称，并拒绝任何第二个提供方，包括使用相同名称的另一个实例。服务不包含通用桌面操作方法或模型控制的选择器。
+Cua Driver MCP 提供方是公开发布到 npm 的实验性包，需要显式挂载；Cua Driver 原生提供方是正式发布包，由 Web 组合在 Linux 上选用。两者都暴露各自的上游工具目录。共享服务只注册名称，并拒绝任何第二个提供方，包括使用相同名称的另一个实例。服务不包含通用桌面操作方法或模型控制的选择器。
 
 ## 生命周期和桌面共享
 

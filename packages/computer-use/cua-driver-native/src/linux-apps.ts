@@ -5,7 +5,7 @@
  * 应用授权需要稳定的应用身份。本模块把这些标识映射为可授权的应用身份，并缓存
  * 窗口快照中的元素令牌，供后续点击/输入操作解析目标应用。
  *
- * @module @deepseek-ai/dsh-experimental-computer-use-cua-driver-native/linux-apps
+ * @module @deepseek-ai/dsh-cua-driver-native/linux-apps
  */
 
 import { createHash } from 'node:crypto'

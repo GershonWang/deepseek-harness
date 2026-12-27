@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-DSH 的自动电脑操作可在 macOS、Windows 和 Linux 上观察和操作应用；Linux 上需先启用可选的**自动电脑操作（Linux）**组合包，使用其中的实验性 Cua Driver 原生提供方。共享注册服务确保每个配置只启用一个桌面提供方。
+DSH 的自动电脑操作可在 macOS、Windows 和 Linux 上观察和操作应用。Web 组合在 Linux 上把 Cua Driver 原生提供方置于同一个内置“自动电脑操作”开关之下；共享注册服务确保每个配置只启用一个桌面提供方。
 
 ## 目录
 
@@ -30,6 +30,7 @@ DSH 的自动电脑操作可在 macOS、Windows 和 Linux 上观察和操作应�
 | [CUA](cua/README.zh.md) | 应用与窗口对象、授权执行和权限控件。 | `ctx.cuaAccess` |
 | [macOS CUA](cua-macos/README.zh.md) | Swift 原生执行与平台组件准备。 | `ctx.computerUse` |
 | [Windows CUA](cua-windows/README.zh.md) | 通过 Windows UI Automation 操作应用与窗口。 | `ctx.computerUse` |
+| [Cua Driver 原生](cua-driver-native/README.zh.md) | 通过 npm SDK 提供 Cua Driver 自己的原生工具。 | `ctx.computerUse` |
 | [`cua-mcp`](cua-mcp/README.zh.md) | 由 `cua-mcp` profile 向外部 agent harness 提供的 Computer Use MCP stdio 服务器 | — |
 | [`app-cast`](app-cast/README.zh.md) | 在 Desktop 中预览会话正在操作的窗口 | — |
 | [`cua-animations`](cua-animations/README.zh.md) | 在自动电脑操作所操作的窗口上绘制边框和指针 | — |
@@ -40,7 +41,6 @@ DSH 的自动电脑操作可在 macOS、Windows 和 Linux 上观察和操作应�
 - [计算机操作](../../docs/subsystems/computer-use.zh.md) — 能力归属和提供方选择。
 - [自动电脑操作](cua/README.zh.md)：启用原生 CUA 并使用权限管理功能。
 - [实验性包](../experimental/README.zh.md)：第三方 Cua Driver 适配包。
-- [自动电脑操作（Linux）组合包](../experimental/cua-linux-bundle/README.zh.md)：Linux 上手动启用自动电脑操作的可选组合包。
 
 <a id="dev-note"></a>
 ## 开发备注

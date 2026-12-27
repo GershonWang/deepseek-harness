@@ -18,7 +18,7 @@ To expose computer use to external apps such as Claude Code, Cursor, or VS Code,
 <a id="enable-computer-use"></a>
 ## Turn computer use on or off
 
-Computer use is on by default on macOS and Windows. To turn it on or off there, open **Plugins** in the sidebar and use the **Computer use** switch under **Built-in plugin settings**.
+Computer use is on by default on macOS, Windows, and Linux. To turn it on or off, open **Plugins** in the sidebar and use the **Computer use** switch under **Built-in plugin settings**.
 
 ![The Computer use switch under Built-in plugin settings](computer-use-enable.png)
 
@@ -32,7 +32,7 @@ On **macOS**, open the **Computer use** plugin page and grant both permissions u
 
 On **Windows**, there are no extra system permissions to grant here. Keep your desktop unlocked while computer use is running.
 
-On **Linux**, open **Plugins → Experimental plugins → More**, enable **Computer use (Linux)**, and restart DeepSeek Harness. After the restart, the **Computer use** switch appears under **Built-in plugin settings**; turning it on or off again takes effect after another client restart. Linux does not ask for a system permission, and the plugin page reports the observed accessibility bus, X11 input injection, and desktop session. In the Linglong client, installed host applications are also discovered and launched on the host.
+On **Linux**, use the same **Computer use** switch under **Built-in plugin settings**; turning it on or off takes effect after restarting DeepSeek Harness. Linux does not ask for a system permission, and the plugin page reports the observed accessibility bus, X11 input injection, and desktop session. In the Linglong client, installed host applications are also discovered and launched on the host.
 
 <a id="give-the-agent-a-task"></a>
 ## Give the agent a task

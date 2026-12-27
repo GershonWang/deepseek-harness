@@ -8,7 +8,7 @@
  * 这里只在导入该 SDK 期间，把平台包 package.json 的解析结果重定向到
  * app.asar.unpacked 下的同名目录（原生二进制都在那里），其余解析保持不变。
  *
- * @module @deepseek-ai/dsh-experimental-computer-use-cua-driver-native/asar-runtime
+ * @module @deepseek-ai/dsh-cua-driver-native/asar-runtime
  */
 
 import { existsSync } from 'node:fs'

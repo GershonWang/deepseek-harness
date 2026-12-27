@@ -4,7 +4,7 @@ English | [中文](computer-use.zh.md)
 
 Computer use lets a model observe and operate the local desktop through a configured provider. The shared DSH capability is called **computer use**; **Cua Driver** names the upstream implementation.
 
-[Computer Use](../../packages/computer-use/cua/README.md) is available and on by default on macOS and Windows. Linux support uses the experimental Cua Driver native provider through the optional **Computer use (Linux)** bundle; enable it under **Plugins → Experimental plugins → More** and restart DeepSeek Harness before the **Computer use** switch appears under **Plugins → Built-in plugin settings**.
+[Computer Use](../../packages/computer-use/cua/README.md) is available and on by default on macOS, Windows, and Linux under the **Computer use** switch in **Plugins → Built-in plugin settings**.
 
 The macOS, Windows, and Linux providers use the [shared CUA library](../../packages/computer-use/cua/README.md#use-this-package) to check configured and saved application grants. When a decision is needed, the library asks the user through User Questions.
 
@@ -28,16 +28,16 @@ The [shared object API](../../packages/computer-use/cua/README.md) provides `cua
 
 ## Choose a provider
 
-Mount [`dsh-computer-use`](../../packages/computer-use/computer-use/README.md) and one provider in the same composition. The Web composition selects macOS CUA on macOS and Windows CUA on Windows; on Linux the optional **Computer use (Linux)** bundle adds the experimental Cua Driver native provider. Custom compositions can also mount a provider directly.
+Mount [`dsh-computer-use`](../../packages/computer-use/computer-use/README.md) and one provider in the same composition. The Web composition selects macOS CUA on macOS, Windows CUA on Windows, and the Cua Driver native provider on Linux. Custom compositions can also mount a provider directly.
 
 | Provider | Runtime |
 |---|---|
 | [macOS CUA](../../packages/computer-use/cua-macos/README.md) | Swift helper using macOS Accessibility |
 | [Windows CUA](../../packages/computer-use/cua-windows/README.md) | .NET helper using Windows UI Automation |
 | [Cua Driver MCP](../../packages/experimental/computer-use-cua-driver-mcp/README.md) | An already installed `cua-driver` executable connected through MCP |
-| [Cua Driver native](../../packages/experimental/computer-use-cua-driver-native/README.md) | The platform-native runtime installed with the npm dependency |
+| [Cua Driver native](../../packages/computer-use/cua-driver-native/README.md) | The platform-native runtime installed with the npm dependency |
 
-The two Cua Driver providers are public experimental npm packages. Mount one explicitly to expose its upstream tool catalog. The shared service registers only a name and rejects any second provider, including another instance with the same name. It has no common desktop-operation methods or model-controlled selector.
+The Cua Driver MCP provider is a public experimental npm package mounted explicitly; the Cua Driver native provider is a release package selected by the Web composition on Linux. Each exposes its upstream tool catalog. The shared service registers only a name and rejects any second provider, including another instance with the same name. It has no common desktop-operation methods or model-controlled selector.
 
 ## Lifetime and desktop sharing
 

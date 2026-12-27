@@ -21,11 +21,10 @@ import {
   PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot,
 } from './support.ts'
 
-const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/plugin-manager', import.meta.url))
-const MANAGER_EXPECTED = join(SNAPSHOT_DIR, cuaSupported ? 'manager-with-cua.expected.md' : 'manager.expected.md')
+const MANAGER_EXPECTED = join(SNAPSHOT_DIR, 'manager-with-cua.expected.md')
 const TERMINAL_EXPECTED = join(SNAPSHOT_DIR, 'terminal.expected.md')
-const LIVE_EXPECTED = join(SNAPSHOT_DIR, cuaSupported ? 'live-enabled-with-cua.expected.md' : 'live-enabled.expected.md')
+const LIVE_EXPECTED = join(SNAPSHOT_DIR, 'live-enabled-with-cua.expected.md')
 const EXPORTS_EXPECTED = join(SNAPSHOT_DIR, 'exports.expected.md')
 const EXPORTS_EN_EXPECTED = join(SNAPSHOT_DIR, 'exports-en.expected.md')
 const SOURCE_EXPECTED = join(SNAPSHOT_DIR, 'source-information.expected.md')
@@ -909,7 +908,7 @@ describe('web e2e: plugin manager', () => {
         expect(await welcome.evaluate((element, original) => element === original, welcomeNode)).toBe(true)
         expect(await artwork.evaluate((element, original) => element === original, artworkNode)).toBe(true)
         const loaded = await measureLanding()
-        expect(await basic.locator('[data-plugin-item]').count()).toBe(cuaSupported ? 5 : 4)
+        expect(await basic.locator('[data-plugin-item]').count()).toBe(5)
         const compare = (name: string, a: typeof loading.pageHeader, b: typeof loaded.pageHeader, axes: readonly (keyof typeof a)[] = ['x', 'y', 'width', 'height']) => {
           for (const axis of axes) {
             expect(Math.abs(a[axis] - b[axis]), `${width}px ${name}.${axis}: loading=${a[axis]}, loaded=${b[axis]}`).toBeLessThanOrEqual(0.5)
@@ -1297,10 +1296,10 @@ describe('web e2e: plugin manager', () => {
     expect(focusRing.outlineStyle).toBe('solid')
     expect(focusRing.outlineWidth).toBeGreaterThan(0)
     expect(await panel.locator('[data-mine-group="builtin"] [data-plugin-item="ui-cua"]').count())
-      .toBe(cuaSupported ? 1 : 0)
+      .toBe(1)
     // Profile bundles stay in Installed; configuration pages and offered bundles have their own groups.
     expect(await panel.locator('[data-mine-group="installed"] [data-plugin-package]').count()).toBe(2)
-    expect(await panel.locator('[data-mine-group="builtin"] [data-plugin-item]').count()).toBe(cuaSupported ? 5 : 4)
+    expect(await panel.locator('[data-mine-group="builtin"] [data-plugin-item]').count()).toBe(5)
     expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-inspector"]').count()).toBe(0)
     expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-voice-input-bundle"]').getByRole('switch').count()).toBe(0)
     expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-plugin-market-bundle"]').getByRole('switch').count()).toBe(0)
@@ -1351,7 +1350,6 @@ describe('web e2e: plugin manager', () => {
       ['@deepseek-ai/dsh-experimental-cot-translation-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-session-titles-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-badge-skill-bundle', 'false'],
-      ...process.platform === 'linux' ? [['@deepseek-ai/dsh-cua-linux-bundle', 'false']] : [],
       ['@deepseek-ai/dsh-session-auto-resume', 'false'],
       ['@deepseek-ai/dsh-subagent-codex', 'false'],
       ['@deepseek-ai/dsh-subagent-claude-code', 'false'],

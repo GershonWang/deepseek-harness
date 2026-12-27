@@ -58,7 +58,7 @@ One private name owns the slot. Cordis effects remove contributions when their p
 - [macOS CUA provider](../cua-macos/README.md) — DSH's Swift implementation and native helper lifecycle.
 - [Windows CUA provider](../cua-windows/README.md) — inspect applications and windows through Windows UI Automation.
 - [Cua Driver MCP provider](../../experimental/computer-use-cua-driver-mcp/README.md) — use an installed driver.
-- [Cua Driver native provider](../../experimental/computer-use-cua-driver-native/README.md) — use the npm runtime.
+- [Cua Driver native provider](../../computer-use/cua-driver-native/README.md) — use the npm runtime.
 
 -----
 

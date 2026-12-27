@@ -1,7 +1,6 @@
 - insert:
     - id: ui-cua
       name: '@deepseek-ai/dsh-cua'
-      disabled: !!js "process.platform !== 'darwin' && process.platform !== 'win32'"
     - id: cua-runtime
       name: '@deepseek-ai/dsh-cua/runtime-group'
       group: true
@@ -21,6 +20,10 @@
           disabled: !!js process.platform !== 'win32'
           config:
             agentPreset: ptc
+        - id: cua-driver-native
+          name: '@deepseek-ai/dsh-cua-driver-native'
+          inject: [cuaEnabled]
+          disabled: !!js process.platform !== 'linux'
         - id: frame-forwarding
           name: '@deepseek-ai/dsh-frame-forwarding'
           inject: [cuaEnabled]

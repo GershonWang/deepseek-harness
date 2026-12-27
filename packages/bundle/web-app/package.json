@@ -65,6 +65,7 @@
   "dependencies": {
     "@deepseek-ai/dsh-frame-forwarding": "workspace:*",
     "@deepseek-ai/dsh-cua": "workspace:*",
+    "@deepseek-ai/dsh-cua-driver-native": "workspace:*",
     "@deepseek-ai/dsh-computer-use": "workspace:*",
     "@deepseek-ai/dsh-app-cast": "workspace:*",
     "@deepseek-ai/dsh-cua-animations": "workspace:*",
