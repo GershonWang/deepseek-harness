@@ -13,6 +13,7 @@ import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import {
   ApiSessionAgentController,
+  hasApiSessionSubagentOwner,
   type ApiSessionAgentResult,
 } from './agent.ts'
 import { SessionCommandController, hasPromptContent, type ForkPlanner } from './commands.ts'
@@ -182,8 +183,9 @@ export class SessionController extends TypertRemoteService {
     ctx.on('agent/disposed', publishAgentAvailability)
     ctx.on('agent/status', ({ agent, status }) => {
       ctx.emit('api-session/status', agent.id, status === 'running')
-      // 一轮工作结束（running → idle）时提醒用户；Desktop 侧按 kind 聚合避免刷屏。
-      if (status === 'idle') sendDesktopAttention('session-done')
+      // 一轮工作结束（running → idle）时提醒用户；子智能体的结束由 subagent 包发送『新消息』，
+      // 不在此重复报告为『会话已完成』。Desktop 侧按 kind 聚合避免刷屏。
+      if (status === 'idle' && !hasApiSessionSubagentOwner(agent.session)) sendDesktopAttention('session-done')
     })
     ctx.on('agent/error', ({ agent, error }) => {
       ctx.emit('api-session/error', agent.id, errorChain(error))
