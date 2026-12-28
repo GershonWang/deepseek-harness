@@ -5,10 +5,6 @@
   ".github/review-ownership/check-approval.test.mjs": {
     "2305804952a13cff9d19f106bb5945502fe354f41c090e9167bbbdd8f7767c88": 1
   },
-  ".github/review-ownership/publish-approval.mjs": {
-    "050a7343115f2fc761d9dea965a1464258ed3ded5aeb560426f52da68f8d3ca2": 1,
-    "e11c3095581b5515e68283fca9fbfee46b7100787c59ee844011520262d7480a": 1
-  },
   "apps/cli/tests/github-webhook-real.e2e.ts": {
     "3a3a0deaef172f512ed1315840bdc0126c326c2a13aa87b869aa2e3da7801e66": 1
   },
@@ -41,9 +37,6 @@
   "apps/desktop-publisher/src/desktop-publish-qualification.mjs": {
     "2775d18dc22c7bf3a70bde76a26da0dfb1a4808b3db9cbcc71757183d24b5493": 1
   },
-  "apps/desktop-publisher/src/preflight-desktop-publish.mjs": {
-    "f7fe70b9c683c2a3b27dc0efde2d893ec206f0f802f1a909a1548a1ce062c021": 1
-  },
   "apps/desktop-publisher/tests/desktop-package-selection.spec.ts": {
     "2f654afea76f2965d885ea4f1e0993ff287015118b7072f94e33dc8695b07123": 1
   },
@@ -64,10 +57,6 @@
     "08e6483b4d0b4ebe732688b54223cca136df60e49bfd89fdc01a0f0806a50a4e": 1,
     "13c425741f019ff85f6d6ebe31e034c94f6d0b269a6edc9ee9e7b048e6f6d25e": 1,
     "2775d18dc22c7bf3a70bde76a26da0dfb1a4808b3db9cbcc71757183d24b5493": 1
-  },
-  "apps/desktop/scripts/desktop-publication-summary.ts": {
-    "87b5fe8682ddfc53019b4103b910fcb16bd84758bd1d7590306952d0d8359be2": 1,
-    "909bc07426bf68b051cace39981a635e0dcb56257c787fd43bafb8238fb0d86e": 1
   },
   "apps/desktop/scripts/desktop-upload-run.ts": {
     "07a70ea9273edfec8f662e28d0f04464bd5cf0bccc8d81f2bbfce55f8559db65": 1
@@ -142,9 +131,6 @@
   "apps/desktop/tests/command-manager-flow.spec.ts": {
     "34263582b48ee29b72b0fe29d11aeebd0a2e86e0dbd4ff3539d8353369e96107": 1
   },
-  "apps/desktop/tests/desktop-publish-tag.spec.ts": {
-    "6b8126bab751df74400abc720bda168d03c5f0b25b92977d2fa5513cceaaf43b": 1
-  },
   "apps/desktop/tests/fixtures/artifact-update-server.mjs": {
     "6f8e5b70fc005bf3996c8ce7f6047d4a53fed8dd60ed6f2557d2e91645c25370": 1
   },
@@ -188,8 +174,7 @@
     "ec5be5ed41d78fd65ba7346d188ab86953f4b6dfa8279ca1d8abfcdda5dd8efa": 1
   },
   "apps/desktop/tests/retain-desktop-ci.spec.ts": {
-    "372f2f7e2a2eac9a41b6eed360011c083ff54d6e973efa1c77bf6fd609b767e3": 1,
-    "a1f60c513254a38c64af5b7fdcf874b050d63a9db48b8dc3ffea1fb008b48e71": 1
+    "372f2f7e2a2eac9a41b6eed360011c083ff54d6e973efa1c77bf6fd609b767e3": 1
   },
   "apps/desktop/tests/upload-with-credentials.spec.ts": {
     "372f2f7e2a2eac9a41b6eed360011c083ff54d6e973efa1c77bf6fd609b767e3": 2,
@@ -847,7 +832,7 @@
   "packages/client/ui-input-trigger/src/client/MenuView.tsx": {
     "607b33bfe92010f06265caeca5928a11ec8a93654d47f1ecd8dd932587b95d7f": 1
   },
-  "packages/client/ui-input-trigger/src/core/menu.ts": {
+  "packages/client/input-trigger/src/core/menu.ts": {
     "df77a9ef66ca765518f23db8e262d06fbd8ff731cc75bf0599af3654478502f6": 1
   },
   "packages/client/ui-layout/src/client/AppFrame.tsx": {
@@ -1368,10 +1353,7 @@
     "be7fcc825a22d08669d46bd64d705bb0cb3e42028531cd8eb900d498909ecfe6": 1
   },
   "packages/client/ui-sidebar-right/src/client/stores.ts": {
-    "1b41c9c39bc6aaedb36dd2fb3eaa25d18de00c1e14e30e2216516be6ca6ae720": 1,
-    "c9595b36855faa69083fbcfafca113f137a49b4e62e5116902fc3d0430429ad5": 1,
-    "cfef51c95bbc73473cc483a301f9bb3560b87dee627520086576652f2b82cc7a": 1,
-    "d2afdb78bebcc65590d40c31f4a2dd5136f288ad09f6857944d54c0b81b6de52": 1
+    "1b41c9c39bc6aaedb36dd2fb3eaa25d18de00c1e14e30e2216516be6ca6ae720": 1
   },
   "packages/client/ui-sidebar-right/src/client/tab-domain.ts": {
     "0ef3abeed64a6b0a6ce583ea3f7d3d5729e5ad65a7b989ef49f4a4cc2b388902": 1
@@ -1459,9 +1441,7 @@
     "d0829638ab2c5ba971d2e1a636a429b98982911dca4183f289cf98d3d90a1503": 1
   },
   "packages/client/ui-tool/src/client/tool/models/inspection-details-model.ts": {
-    "6f7d26285024fb1b36c4425fe08a43d84ccb808df61bb7a697136989d46e62cd": 1,
     "778fa2c83f2480bf3d529f8041168e45173a4f1d20c3277dc398a3515790cdd7": 1,
-    "cb7a708fd82bf11c565013d590c07cb11f285c05c27fa3b33f25006734291f22": 1,
     "f228e0e020ec8e0e31160132203a3356782ae32c4205bb75e50252ace5dda525": 1
   },
   "packages/client/ui-tool/src/client/tool/models/office-card-model.ts": {
@@ -1584,18 +1564,8 @@
     "02ecb385a4b28ad6ce4192f7ab97553eca315cc6756612fb8dc646b948899d51": 1,
     "10d6a8facea8c392787544efee4997acf050eb5cb490ecca4860534956a124fe": 1
   },
-  "packages/client/ui-workflow-run/src/client/workflow-definition.ts": {
-    "e9b232659f99f081f2e5f99fcdf883d75006ac338da039b54774d9abe2697a63": 2
-  },
-  "packages/client/ui-workflow-run/src/client/WorkflowRunPanel.tsx": {
-    "1e57d9de76a0c229ce1eb19f42e7c7cbfd8b93e527308c43b49d711887a82f63": 1,
-    "93cf54611f64d157fb8e8097a44ba923ff6530341afb7f93bfc9d7be38398a8f": 1
-  },
   "packages/client/ui-workspace/src/client/rows/Rows.tsx": {
     "fde78e769f964612eb4f5e91ff3ca300c529a4fcf3f436ce3881ace325a4274e": 1
-  },
-  "packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx": {
-    "1308b5e9551d7399937b7c61170a83b62604a3ad761f46d80fb45813dcef4780": 1
   },
   "packages/client/ui-workspace/src/client/shortcuts.ts": {
     "63271365f9dcd17b79f852a69fc9a4d91416962466b86453d11d78cfa95a1225": 1
@@ -1878,17 +1848,17 @@
   "packages/experimental/client-ui-forge/src/client/viewed-files.ts": {
     "1164fc8a4c7eb50b20db35275fd66d5b102b9013e503ac2f5e283f1f03321449": 1
   },
-  "packages/experimental/client-ui-forge/src/client/worktree-settings-form.ts": {
+  "packages/experimental/client-ui-worktree/src/client/worktree-settings-form.ts": {
     "d0444fe41fc2a6ac45f6a0c920f20a8ddf08770f9ffb92e89f5b3ea32e86f13b": 1
   },
-  "packages/experimental/client-ui-forge/src/client/WorktreeNameDialog.tsx": {
+  "packages/experimental/client-ui-worktree/src/client/WorktreeNameDialog.tsx": {
     "afda96c622b952b0333ded2406edab3ef9dcb0fdcdffc11277c9c9581c4adadf": 1
   },
-  "packages/experimental/client-ui-forge/src/client/WorktreeProgress.tsx": {
+  "packages/experimental/client-ui-worktree/src/client/WorktreeProgress.tsx": {
     "06f4966a7319b1f3ba120f439e67217118cc8f02940b07679139c98d616a2a99": 1,
     "971dde49aa5bcd720911e0571317e6ff1c39163f3d2db675007d5556eddf7c13": 1
   },
-  "packages/experimental/client-ui-forge/src/client/WorktreeToggle.tsx": {
+  "packages/experimental/client-ui-worktree/src/client/WorktreeToggle.tsx": {
     "1b894f71bb5d7552bc68d62aba4118cf0e00dcbe3ad2cca7e279546481396e6f": 1
   },
   "packages/experimental/client-ui-forge/src/diff.ts": {
@@ -1909,7 +1879,7 @@
     "be88f3b59581e1e94a030c93157b37560498332eb9c54b54d3c1b6c47203dd4a": 1,
     "c6d8c0afce84f729cb8f8bc1a6ce706f4fb170f9692bb7ed67fdd1ddbfcb15da": 1
   },
-  "packages/experimental/client-ui-forge/src/worktree.ts": {
+  "packages/experimental/worktree/src/session-worktree.ts": {
     "83fbad19bb7e6277a1559d933e6ce4b9ad5682055e34050a547a70ff70f8a900": 1
   },
   "packages/experimental/client-ui-forge/tests/changes-tab.client.spec.tsx": {
@@ -2027,9 +1997,6 @@
     "e486aae257a62ad44bf26b95555e32ddef88fbb673d2b085bef9c9362ccf106f": 1,
     "eb5fb7b70bb901c915c5c0ebe4bdcc997e72b7e14634809d55162177ae85130e": 1
   },
-  "packages/experimental/forge-github/src/provider.ts": {
-    "b71a331d99d98740719aae1cd2b6683352cc6236b505641727be356341fd537c": 1
-  },
   "packages/experimental/forge-github/src/threads.ts": {
     "409b6a5c8de46a620210628fd8f0e6a8dd548309c51ba551935f8896ec132f36": 1,
     "7ade03115ad2889dab8226cd43069f5a6ad69091bb7c97dc691e750ad2131e29": 1,
@@ -2049,9 +2016,6 @@
   },
   "packages/experimental/forge-gitlab/src/diff.ts": {
     "76b1ae71385a799fec32596431c5f00a9c0f319bfbe89268502c02d0f6419384": 1
-  },
-  "packages/experimental/forge-gitlab/src/provider.ts": {
-    "e85b8263c0e8b08d9c393a7b402749e6106c38a9e27e4f2651db8d4ef03e4ff6": 1
   },
   "packages/experimental/forge-gitlab/src/review.ts": {
     "008735f88c3009d2b2998bfe9b71b93ea707639ad88920e2aedfdac0dd220533": 1
@@ -2085,9 +2049,6 @@
   },
   "packages/experimental/forge-session/src/commands.ts": {
     "592721e6e652415452227d7456fc7a75edfbb8c0e2b7b4cb1cfce0425587a609": 1
-  },
-  "packages/experimental/forge/src/index.ts": {
-    "02ed44196808b194ebfaba5387ef95eb75f5a5f0f536452ddb2bd60ac8377fef": 2
   },
   "packages/experimental/hooks-claude-code/src/config.ts": {
     "48df439b8a2ef987a1734e1d58b48348b4fafb2bb2109c6781247ca4163c6ba1": 1
@@ -2375,9 +2336,6 @@
   "packages/experimental/timeline/tests/actions.client.spec.ts": {
     "b26aa03dc144d139cdc04dde7bc327da104f365411a464524a10c1e527dd77e1": 1
   },
-  "packages/experimental/tool-session-query/src/presentation.ts": {
-    "7f12e9043b0b47ee05eb4110c42c754ed8a7ce1533ad3bc878dfd2f9aab2a21d": 1
-  },
   "packages/experimental/translator/tests/storage-fixture.ts": {
     "8b3d05fbc4371a19d5bd51dd3db3b898a1a5898c4dd21a82a5a7012b4aed25d6": 1
   },
@@ -2503,9 +2461,6 @@
   "packages/host/open-in-app/src/resolver.ts": {
     "75038b929c875086fb522febc4d84689dee5f8af3bb0c7f95295fbd4e19e7a33": 1
   },
-  "packages/host/open-in-app/tests/launch-detached.spec.ts": {
-    "f56c66525e465a91d8ddf23e7dd2ed23ee6c134aceb1ff1479a15288d0974118": 1
-  },
   "packages/host/product-telemetry-otel/src/index.ts": {
     "85cb71587bdc8f830c259d7542d0a9900dc9b98aa3132e1f3e1db9db151d077b": 1
   },
@@ -2600,14 +2555,8 @@
   "packages/ptc-runtime/ptc-runtime-node/src/environment.ts": {
     "d82e4cf28d99e0bd6cecf5b65c5459afa3675619c1c1b22c0803d4904b8a9a0d": 1
   },
-  "packages/ptc-runtime/ptc-runtime-node/src/evaluators/scoped-repl.ts": {
+  "packages/ptc-runtime/ptc-runtime-node/src/evaluator/scoped-repl.ts": {
     "1e912a47fc5f648ce0981e4a3aa785a42d351e51bbc2666858ed1970ee76e749": 1
-  },
-  "packages/ptc-runtime/ptc-runtime-node/src/evaluators/vm-script-await.ts": {
-    "ee75867459f10bcb5cf8a69ccb1a661e27dd99f9a113d04e09828ed8ab6f5edd": 1
-  },
-  "packages/ptc-runtime/ptc-runtime-node/src/execution.ts": {
-    "819d48ae1dfdf390525309d2b383261a547cd85ca35b07e27cbf41506081c7d9": 1
   },
   "packages/ptc-runtime/ptc-runtime-node/src/process.ts": {
     "a7d229fc98730001abea20fab41c5f400311e3ad47408132e786d05359b2ebd8": 1
@@ -2617,9 +2566,6 @@
   },
   "packages/ptc-runtime/ptc-runtime-node/tests/persistent-host.spec.ts": {
     "372f2f7e2a2eac9a41b6eed360011c083ff54d6e973efa1c77bf6fd609b767e3": 1
-  },
-  "packages/ptc-runtime/ptc-runtime-node/tests/process.spec.ts": {
-    "b473e3909d39a2f918e1420f7598ac58882a33e05e1fcab2a0d028ac6e8e81ee": 1
   },
   "packages/ptc-runtime/ptc-runtime-node/tests/scoped-repl.spec.ts": {
     "372f2f7e2a2eac9a41b6eed360011c083ff54d6e973efa1c77bf6fd609b767e3": 1,
@@ -2944,7 +2890,7 @@
   "packages/test-support/llm-replay/src/index.ts": {
     "b91918c03304dfe10ae219159f3dc0acde9b66b8edcbec4ecdae7134f3392e38": 1
   },
-  "packages/typert/generator/src/analyzer.ts": {
+  "packages/typert/generator/src/compiler/analyzer.ts": {
     "261ffc01b7d80264f2f935604e2638ff03c7af173ed4e9cb8b2cfa58ca0b33eb": 2,
     "3f0578b456663f8e5e5ee14e9caa7eaa50244974f5654c0fd1c21c82e6d39fdd": 1,
     "694d4bc74d5d4f705858c36285c5f1401b79ed489fc63c78f542cf01e134d799": 1,
@@ -2953,14 +2899,14 @@
     "e807f5d88b4ab08693000a4e82a8274ecf48a0409d0ac4f4748d3ba09c1d68c7": 1,
     "eb12c89c847e730eeb1cfd319bb9073739a9fc5a7e7d20e6a0826d5d188b8ba6": 2
   },
-  "packages/typert/generator/src/build-output-guard.ts": {
+  "packages/typert/generator/src/compiler/build-output-guard.ts": {
     "b79898d508bd71e914d64539508df875ef12bc221b0787aca5c9784b126a8adc": 1
   },
-  "packages/typert/generator/src/emitter.ts": {
+  "packages/typert/generator/src/emit/emitter.ts": {
     "07b68f482379d5db43f3d7d73bf1b9f2f52562f3d80c3696850c7c78bcf869e0": 1,
     "d83045fd4eb898d2d3d8ba1ee80e56e5fd6b2a27846ddc285e229c2d4c291852": 1
   },
-  "packages/typert/generator/src/renderer.ts": {
+  "packages/typert/generator/src/model/renderer.ts": {
     "612978ac93dc4c79cde3450d4f67749fcd6d13124fdc0a0d8d35c22182b81898": 2,
     "b27801d2524342b01a0de5e6a90bb5e079074648a8575c2335b63bf07aa9f7ff": 1,
     "fb81f07448e1cf06cbd12c8d2d46f8cb469fe8aec4c5fac908fa77b3e5b5ade3": 1
@@ -3011,9 +2957,6 @@
   },
   "packages/web/web-deepseek-api/tests/credential-resolution.spec.ts": {
     "b16f851942f31ee3b0e3a9bb014eccfdaf20eec4dd371d3595bda9919036ef03": 1
-  },
-  "packages/workflow/workflow-ptc/src/host.ts": {
-    "1a2e4a1cdac549ab1cb0835396e94edbd2ecfbe95cfe83b14d4f08fe71633139": 1
   },
   "python/sdk-runtime/runtime-bootstrap.mjs": {
     "a8383d7849abb6d8a105a105f5635087afaa27799fe8e2b62f60ccde0972523f": 1
@@ -3115,19 +3058,12 @@
     "ab65bb20cf8cc45bf586721e593744a7005305cbcdf03830a6ad25d9d6b0ae72": 1,
     "b7081a6fa4918c6283732bcc82f7a40858bc0cf9e426685d9db57278788d3661": 1
   },
-  "scripts/primary-runtime/prepare.ts": {
-    "06b567daa92a1014eaa4b76c69cf0839c8569ccade3732b4bd331118872d8614": 1
-  },
   "scripts/project-doc-site.ts": {
     "f14fe1e364de60fec871c12d11169108533d82ab7e9047028497be3e047f96fd": 1,
     "f1afdb9384ebb88e367db4cde072e3ff25d46c3922c1a700efdfd7d0e9cae5db": 1
   },
   "scripts/python-runtime-download.spec.ts": {
     "a8383d7849abb6d8a105a105f5635087afaa27799fe8e2b62f60ccde0972523f": 1
-  },
-  "scripts/python-snapshot-workflow-order.spec.ts": {
-    "2ff802d6e844030073a48ccbbbde9e27e953decceee064a31711004e8879cb84": 1,
-    "480b3dc3ece56cdb30fc5d81672bde264dac468aefd83fdaa07cc0a5d59947b1": 1
   },
   "scripts/render-persistence-schema.spec.ts": {
     "7299a6117f70d1893087a45c4b1f36f21c5e531255fc6ec7f8650ad22e611b8e": 1
@@ -3233,12 +3169,6 @@
     "2dd8fd940b5cd7be7d208fac54f0f240bc685f2eb751991483377520a52aed52": 1,
     "97112f7ba37e30d0f211d3ad43ab331773d27ae5008fec06c90f8dc50413f0c4": 1,
     "a5f973f03b69b53f3daab3c6b9e81b37943d1ee58d169e60f15d09c2d7a64a61": 1
-  },
-  "snapshots/session/cua-native/workspace/native-helper.mjs": {
-    "2dd8fd940b5cd7be7d208fac54f0f240bc685f2eb751991483377520a52aed52": 1,
-    "97112f7ba37e30d0f211d3ad43ab331773d27ae5008fec06c90f8dc50413f0c4": 1,
-    "a5f973f03b69b53f3daab3c6b9e81b37943d1ee58d169e60f15d09c2d7a64a61": 1,
-    "af443f9acde31a332d115db2098bfa7541029d97c80be36248f4e33a2e724564": 1
   },
   "snapshots/session/cua-run-code/native-channel.mjs": {
     "b67c8ccb0898b5beff8f1a3f590dc1ec1fd51b2c392b4261b0ac9fe00b11d4ed": 1,

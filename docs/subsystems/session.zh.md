@@ -768,6 +768,13 @@ declare class Session implements SessionInterface {
       ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []
     ): SessionEvent<T>;
   /**
+     * Read the latest canonical request header without opening a live Session.
+     * @param data - the Session data whose registered state holds the header.
+     * @returns a borrowed read-only header, null before the first request, or undefined when the state is unavailable.
+     * @throws The recorded failure if the header state could not be restored or updated.
+     */
+  static readRequestHeader(data: ReadonlySessionData): Readonly<EpochHeader> | null | undefined;
+  /**
      * The {@link EpochHeader} in force after the log's last header event — the
      * header the NEXT request will be compared against — or undefined before
      * the first `request/header` snapshot. Read from the `requestHeader` state
@@ -810,9 +817,9 @@ declare class Session implements SessionInterface {
 
 ## 通过 Session 数据 fork
 
-`data.fork(childId, { at, meta? })` 通过数据所在上下文的 `sessionData` 服务创建可写子数据。`at` 是必填的包含端点源事件序号：子数据继承 `[0..at]`，获得带标记的继承事件，并以 fork 工具结果及 step/turn 结束事件关闭开放尾部。子 header 默认继承源 `cwd`，由 `meta.cwd` 覆盖；其他 header 字段只来自 `meta`。位于或超过 `persistedEventCount` 的切点未被存储并被拒绝，因此继承切点与同来源共享的前缀都是 `at + 1`。`buildForkCreation` 计算 provider 使用的子头部、seed、继承切点与 `parentSource` 边界。
+`data.fork(childId, { at, meta?, signal? })` 通过数据所在上下文的 `sessionData` 服务创建可写子数据。`at` 是必填的包含端点源事件序号：子数据继承 `[0..at]`，获得带标记的继承事件，并以 fork 工具结果及 step/turn 结束事件关闭开放尾部。子 header 默认继承源 `cwd`，由 `meta.cwd` 覆盖；其他 header 字段只来自 `meta`。位于或超过 `persistedEventCount` 的切点未被存储并被拒绝，因此继承切点与同来源共享的前缀都是 `at + 1`。`buildForkCreation` 计算 provider 使用的子头部、seed、继承切点与 `parentSource` 边界。
 
-把子数据交给 `ctx.agents.createFromData`，或按低层生命周期依次调用 `ctx.sessions.prepare`、`await childData.flush()`、`enter` 与 `announce`。日志之外的边界会抛出错误码 `INVALID_BOUNDARY` 的 `SessionForkError`；未实现 fork 的数组数据以 `SESSION_DATA_SERVICE_UNAVAILABLE` 拒绝。
+用 `ctx.agents.createFromData(childData, { signal })` 启动子会话，或按低层生命周期依次调用 `ctx.sessions.prepare`、`await childData.flush()`、`enter` 与 `announce`。日志之外的边界会抛出错误码 `INVALID_BOUNDARY` 的 `SessionForkError`；未实现 fork 的数组数据以 `SESSION_DATA_SERVICE_UNAVAILABLE` 拒绝。
 
 `SessionHeader.isSeeded` 报告 fork 历史而不暴露位置整数。`Session.inheritedEventCount` 保留校验后的精确切点；`ownEvents()` 返回该切点及之后的事件，`isOwnSeq(seq)` 只接受实际存在的子级位置。
 
@@ -885,6 +892,11 @@ type ForkPlanner = (source: SessionObservation) => ForkPlan | Promise<ForkPlan>
 
 两个钩子都在子会话的 setup 内、其 Agent 发布之前运行，并收到子 Agent，其 Session 已持有继承的前缀。`beforePresetMount` 在安装模型选择和挂载 Agent preset 之前运行；`afterPresetMount` 在 preset 挂载其投影单元之后运行。钩子抛出异常会使 fork 失败：子会话仍是完整的已存储 Session，但不会被发布。
 
+<a id="session-deletion-set"></a>
+## 会话删除集合
+
+永久删除一个会话（[Workspace 子系统](workspace.zh.md#session-deletion)）时，也会删除只作为它的组成部分而存在的会话。删除集合从被请求删除的会话出发，沿 `SessionHeader.parentSession` 从每个成员传递地进入 `origin` 为 `subagent` 或 `side` 的子会话。普通 fork（包括在 `parentSession` 中仍记录来源的历史 fork）和 `rewind` 子会话不是成员：它们是独立的会话，fork 保留自己继承的历史副本。`subagent` 会话不能作为被请求删除的会话；它只随创建它的会话一起删除。
+
 <a id="session-data"></a>
 
 ## Session 数据
@@ -904,6 +916,18 @@ interface CheckSessionLogResult {
   readonly inheritedEventCount: SessionLogOffset
   /** Accepted seed events, contiguous from seq 0, in a new array owned by the caller. */
   readonly events: SessionEvent[]
+}
+```
+
+```ts type-equiv
+/** Inputs of {@link ReadonlySessionData.fork}. */
+interface SessionForkOptions {
+  /** Inclusive fork point: the child inherits events `[0..at]`. */
+  readonly at: SessionSeq
+  /** Child header fields; omitted `cwd` inherits the source header's cwd. */
+  readonly meta?: SessionForkMeta
+  /** Cancellation forwarded to child storage. */
+  readonly signal?: AbortSignal
 }
 ```
 
@@ -970,10 +994,12 @@ interface ReadonlySessionData {
    * child binds that same service. The shared parent prefix ends at `at + 1`,
    * which is also the child's `inheritedEventCount`. The child inherits the
    * source header's `cwd` unless `options.meta.cwd` overrides it; other header
-   * fields come only from `options.meta`.
+   * fields come only from `options.meta`. The service forwards `options.signal`
+   * to storage. Cancellation rejects with the signal's reason and the service
+   * closes any late writer. History already committed to storage remains.
    * @param childId - identity of the new child Session.
-   * @param options - fork point and child header fields.
-   * @returns writable child data owned by the caller until handed to `agents.createFromData`.
+   * @param options - fork point, child header fields, and optional cancellation signal.
+   * @returns writable child data. Pass it to `agents.createFromData` or close it when finished.
    * @throws {@link SessionForkError} with code `INVALID_BOUNDARY` when `at` is not a stored event of this data:
    *   it lies beyond the log, or at or beyond {@link ReadonlySessionData.persistedEventCount}, where data
    *   opened for reading holds interrupted-turn closers that storage does not.
@@ -1059,7 +1085,7 @@ interface SessionStateDefinition<K extends string, S> {
 }
 ```
 
-`fork(childId, { at, meta })` 通过创建该数据的 `sessionData` 服务创建可写子数据，以本数据为父来源，以事件 `[0..at]` 为继承前缀。共享的父前缀止于 `at + 1`，即子数据的 `inheritedEventCount`。`at` 不是该数据的已存储事件时，fork 以 `SessionForkError`（错误码 `INVALID_BOUNDARY`）拒绝，这包括位于或超过 `persistedEventCount` 的切点：为读取而打开的数据在那里持有存储中没有的中断轮次结束事件；核心数组数据以 `SESSION_DATA_SERVICE_UNAVAILABLE` 拒绝它未实现的 fork，服务支撑的数据在绑定的服务已随其插件过期时以同一错误码拒绝，且不写入存储。`ctx.agents.createFromData(data, { mode })` 在子数据上构建 agent。
+`fork(childId, { at, meta, signal })` 通过创建该数据的 `sessionData` 服务创建可写子数据，以本数据为父来源，以事件 `[0..at]` 为继承前缀。共享的父前缀止于 `at + 1`，即子数据的 `inheritedEventCount`。`at` 不是该数据的已存储事件时，fork 以 `SessionForkError`（错误码 `INVALID_BOUNDARY`）拒绝，这包括位于或超过 `persistedEventCount` 的切点：为读取而打开的数据在那里持有存储中没有的中断轮次结束事件；核心数组数据以 `SESSION_DATA_SERVICE_UNAVAILABLE` 拒绝它未实现的 fork，服务支撑的数据在绑定的服务已随其插件过期时以同一错误码拒绝，且不写入存储。
 
 <a id="why-a-turn-ended-turnendreasonmap"></a>
 
@@ -1264,14 +1290,14 @@ resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>
 @Remote('list') async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue>
 
 /**
- * Search visible Session content without resuming an Agent. A non-owner
- * receives only the hits whose Session `allows()` admits; `hasMore`
- * describes the bounded result before that filtering.
- * @param request - literal message-content query.
- * @param signal - cancellation for list and search reads.
- * @returns authorized bounded Session search results.
+ * Stream ranked Session search hits as the index finds them, without resuming an Agent. A
+ * non-owner receives only the hits whose Session `allows()` admits; `hasMore` describes the
+ * bounded result before that filtering.
+ * @param request - search text, archived-Session choice, and follow-up `expanded`, `seen`, and `continuation` options.
+ * @param signal - cancellation owned by the Remote stream carrier.
+ * @returns authorized `matches` batches followed by one `done` frame.
  */
-@Remote('search') async search(request: SessionSearchRequest, signal: AbortSignal): Promise<SessionSearchValue>
+@Remote({ mode: 'stream' }) async *searchStream(request: SessionSearchStreamRequest, signal: AbortSignal): AsyncIterable<SessionSearchFrame>
 
 /**
  * Create one ordinary Session for a new conversation, reusing the named blank Session while it is reusable.
@@ -1338,6 +1364,13 @@ forkSession(sessionId: SessionId, plan: ForkPlanner): Promise<SessionForkValue>
  * @returns acknowledgement that the queue mutation was applied.
  */
 @Remote('updateQueue') updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue>
+
+/**
+ * Wake an idle Agent to consume its already-pending inbox in original order, resuming a cold Agent first.
+ * @param request - target Session.
+ * @returns acknowledgement that queue resumption was admitted.
+ */
+@Remote('resumeQueue') resumeQueue(request: SessionResumeQueueRequest): Promise<SessionResumeQueueValue>
 
 /**
  * Cancel one active Agent turn without dropping its pending inbox.
@@ -1419,7 +1452,7 @@ forkSession(sessionId: SessionId, plan: ForkPlanner): Promise<SessionForkValue>
 @Remote({ mode: 'stream' }) async *control(signal: AbortSignal): AsyncIterable<SessionControlFrame>
 ```
 
-Types: [SessionId](core.zh.md) · [SessionSearchRequest](session-query.zh.md)
+Types: [SessionId](core.zh.md)
 
 Source: [`packages/api/session-controller/src/index.ts`](../../packages/api/session-controller/src/index.ts)
 
@@ -1477,6 +1510,8 @@ getStatesFromCache( _header: SessionHeader, _keys?: SessionStateKeySelection, _o
 
 /**
  * Validate a new Session's header and seed and create its storage.
+ * Cancellation rejects with the signal's reason without waiting for storage.
+ * The service closes any late writer. Its ID may remain occupied until then.
  * @param header - complete new header supplied by the caller.
  * @param options - seed, inherited cut, fork parent, and cancellation.
  * @returns writable data owned by the caller, not yet used to construct a Session.

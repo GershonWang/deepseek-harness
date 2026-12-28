@@ -148,12 +148,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Validated configuration owned by the agent-loop service.',
         parameters: [],
       },
-      {
-        signature: 'async create(id: SessionId, options: AgentOptions = {}, meta: Pick<SessionHeader, \'cwd\'> = {}): Promise<Agent>',
-        description: 'Create an agent and session under one caller-supplied identity, owned by the accessing fiber. Delegates to `ctx.agents.create()`. When a persistence backend is mounted, the session\'s durable identity and any seed are stored before publication.',
-        parameters: [{ name: 'id', description: 'shared agent/session identity.' }, { name: 'options', description: 'concrete loop options.' }, { name: 'meta', description: 'optional fresh-session workspace metadata.' }],
-        returns: 'the published running agent.',
-      },
     ],
   },
   {
@@ -227,6 +221,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the preset a Session\'s live Agent is composed under, which its log may not record yet.',
         parameters: [{ name: 'agent', description: 'Target Agent.' }],
         returns: 'Its preset id, or null when no preset composes it.',
+      },
+      {
+        signature: '@Remote(\'label\') remoteLabel(agent: Agent): PresetDisplaySource | null',
+        description: 'Read the display metadata for the preset a Session records.',
+        parameters: [{ name: 'agent', description: 'Target Agent.' }],
+        returns: 'The recorded preset\'s display source, or null when none is recorded or its definition is unavailable.',
       },
       {
         signature: 'serviceFor<K extends string & keyof Context>(agent: { ctx: Context }, name: K): Context[K] | undefined',
@@ -303,26 +303,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'setFactory(factory: AgentFactory): () => void',
         description: 'Register the agent-creation factory (the loop registers its factory during startup, effect-scoped). A traced Cordis service is canonicalized to its concrete target; plain factories are called as-is. Each create/resume call passes the caller\'s traced context as `ownerCtx`, so ownership follows the caller without stacking proxy layers. Throws if a factory is already registered. Returns the disposer; on dispose the factory slot is cleared.',
-        parameters: [{ name: 'factory', description: 'the loop-owned factory {@link create}/{@link resume} delegate to.' }],
+        parameters: [{ name: 'factory', description: 'the loop-owned factory for {@link create}, {@link createFromData} and {@link resume}.' }],
         returns: 'the disposer that clears the factory slot. The exact Cordis effect disposer (single-shot): composite (generator) effects may yield it directly — exact identity nests the teardown in order.',
       },
       {
-        signature: 'async create(options: CreateAgentOptions): Promise<AgentHandle>',
-        description: 'Create and publish a new agent through the registered factory. Rejects if no factory is registered or creation/setup fails. The resolved AgentHandle lets the owner tear down exactly this agent.',
-        parameters: [{ name: 'options', description: 'shared identity, session seed/metadata, and agent options.' }],
-        returns: 'the handle after setup, rollback-covered publication, and loop start complete.',
+        signature: 'async create(options: CreateAgentOptions = {}): Promise<AgentHandle>',
+        description: 'Start an empty Session and announce `startup`. The registry assigns an ID when omitted.',
+        parameters: [{ name: 'options', description: 'identity, metadata, Agent options, setup and cancellation.' }],
+        returns: 'the caller-owned Agent handle after publication.',
+        throws: ['`AGENT_INVALID_OPTIONS` for history inputs that require writable Session data.'],
       },
       {
         signature: 'async resume(options: ResumeAgentOptions): Promise<AgentHandle>',
-        description: 'Load a persisted session and resume an agent on it through the registered factory. Rejects if no factory is registered; the factory rejects if session persistence is not configured or persistence/setup fails.',
-        parameters: [{ name: 'options', description: 'persisted identity, configuration, and setup.' }],
-        returns: 'the handle after setup, rollback-covered publication, and loop start complete.',
+        description: 'Open a persisted Session for writing and announce `resume`.',
+        parameters: [{ name: 'options', description: 'persisted identity, Agent options, setup and cancellation.' }],
+        returns: 'the caller-owned Agent handle after publication.',
       },
       {
-        signature: 'async createFromData(data: SessionData, options: CreateAgentFromDataOptions): Promise<AgentHandle>',
-        description: 'Create an agent on already acquired Session data through the registered factory. The registry owns `data` from the call on and closes it when no factory is registered.',
-        parameters: [{ name: 'data', description: 'writable Session data that no Session was constructed from.' }, { name: 'options', description: 'mode, configuration, setup, and cancellation.' }],
-        returns: 'the handle after setup, rollback-covered publication, and loop start complete.',
+        signature: 'async createFromData(data: SessionData, options: AgentStartOptions = {}): Promise<AgentHandle>',
+        description: 'Start an Agent on new, imported or forked data and announce `startup`. Ownership transfers on entry, even when startup fails or no factory is registered.',
+        parameters: [{ name: 'data', description: 'writable data that has not been used to construct a Session.' }, { name: 'options', description: 'Agent options, setup and cancellation.' }],
+        returns: 'the caller-owned Agent handle after publication.',
+        throws: ['`AGENT_INVALID_OPTIONS` for the former `restore` mode. Use {@link resume} for stored Sessions.'],
       },
       {
         signature: 'enter(agent: Agent): () => void',
@@ -486,7 +488,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'abstract readImage(ref: ImageAttachmentRef, signal?: AbortSignal): Promise<StoredImageAttachment>',
         description: 'Read one image and verify its ID, format, byte length, and dimensions against the supplied reference.',
-        parameters: [{ name: 'ref', description: 'supplied image reference; name and originalDimensions are preserved without file verification.' }, { name: 'signal', description: 'optional cancellation for backend read and verification work.' }],
+        parameters: [{ name: 'ref', description: 'The store preserves `name`, `originalDimensions`, and `coordinateSpace` without checking them against the file.' }, { name: 'signal', description: 'optional cancellation for backend read and verification work.' }],
         returns: 'the verified bytes and normalized attachment reference.',
         throws: ['the signal reason when aborted, or a storage error when verification fails.'],
       },
@@ -565,6 +567,32 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'the key, the method, the surface, and the cancel signal.' }],
         returns: '`authorized` once the flow\'s record is committed during this attempt and observed, or `cancelled` when the human declined or the caller withdrew.',
         throws: ['{AuthorizationError} code `NO_FLOW` when nothing claims the key, `UNKNOWN_METHOD` when the named method is not one the flow offers, `ALREADY_IN_FLIGHT` when an attempt is already running for the key, or `NOT_COMMITTED` when the flow resolved without committing a record during the attempt.'],
+      },
+    ],
+  },
+  {
+    key: 'auxiliaryModel',
+    summary: 'Profile preferences and active declarations for auxiliary tasks.',
+    description: 'Profile preferences and active declarations for auxiliary tasks.',
+    methods: [
+      {
+        signature: 'list(): AuxiliarySlotDescriptor[]',
+        description: 'Read active task metadata without querying any provider.',
+        parameters: [],
+        returns: 'tasks in declaration order.',
+      },
+      {
+        signature: 'previewAutomatic( catalog: ReadonlyMap<string, readonly { id: string }[] | null>, ): { provider: string; model: string } | \'primary\' | null',
+        description: 'Preview Automatic against already loaded provider listings without contacting a provider.',
+        parameters: [{ name: 'catalog', description: 'advertised models by provider. A null list marks a provider lookup failure.' }],
+        returns: 'the first listed route, \'primary\' after exhausting the candidates, or null on a blocked lookup.',
+      },
+      {
+        signature: 'registerPreference(task: string, read: () => AuxiliaryTaskPreference): () => void',
+        description: 'Attach one independently configured preference row. The task may load before or after it.',
+        parameters: [{ name: 'task', description: 'stable name passed to bindSlot.' }, { name: 'read', description: 'read this row\'s current model and effort at the start of each operation.' }],
+        returns: 'a disposer that restores the task\'s declared defaults.',
+        throws: ['If another row already supplies preferences for the same task.'],
       },
     ],
   },
@@ -754,19 +782,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'config',
-    summary: 'Read-only access to other packages\' synced Config; a plugin receives its own through `apply`.',
-    description: 'Read-only access to other packages\' synced Config; a plugin receives its own through `apply`.',
-    methods: [
-      {
-        signature: 'resolveConfigByPackage<C>(packageName: string): SyncedConfig<C> | undefined',
-        description: 'The synced Config object of a package\'s current plugin activation, as that activation\'s `apply` received it. Each activation receives a new object, so the result changes when the plugin is replaced. The caller states the package\'s shared Config type.',
-        parameters: [{ name: 'packageName', description: 'package name of the graph row.' }],
-        returns: 'the object, or undefined while no activation of the package is running.',
-      },
-    ],
-  },
-  {
     key: 'configEditor',
     summary: 'Persist complete raw configs and profile rows, and apply them through the normal Loader path.',
     description: 'Persist complete raw configs and profile rows, and apply them through the normal Loader path.',
@@ -857,13 +872,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'readonly authentication: ConnectionAuthentication',
-        description: 'Credential verifier sub-service; consumers inject `connection.authentication`.',
+        description: 'Credential verifier sub-service; consumers inject `connection:authentication`.',
         parameters: [],
       },
     ],
   },
   {
-    key: 'connection.authentication',
+    key: 'connection:authentication',
     summary: 'Credential verifier registry whose registrations belong to the calling plugin.',
     description: 'Credential verifier registry whose registrations belong to the calling plugin.',
     methods: [
@@ -946,9 +961,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async scanImports(): Promise<readonly ImportSource[]>',
-        description: 'List the MCP servers that four user-level files hold, with whether an import can write each: the Codex `config.toml`; the Claude Code `.claude.json`, in its user scope and in each project\'s local scope; the Kimi Code `mcp.json`; and the ZCode `config.json`. `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, and `KIMI_CODE_HOME`, as the process inherited them, locate the first three files as their tools do; the ZCode file lies under the home directory, which `HOME` or else `USERPROFILE` names for ZCode. A server is counted and not listed when a server row the form can edit already holds it: the row has the server\'s name, or one that differs only in case, `-`, or `_`, and the URL, or the command, arguments, and working directory, that an import would write. The scan writes nothing and connects to no server.',
+        description: 'List the MCP servers that five user-level files hold, with whether an import can write each: the Codex `config.toml`; the Claude Code `.claude.json`, in its user scope and in each project\'s local scope; the Kimi Code `mcp.json`; the ZCode `config.json`; and the Antigravity `mcp_config.json`. `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, and `KIMI_CODE_HOME`, as the process inherited them, locate the first three files as their tools do; the ZCode and Antigravity files lie under the home directory, which `HOME` or else `USERPROFILE` names. A server is counted and not listed when a server row the form can edit already holds it: the row has the server\'s name, or one that differs only in case, `-`, or `_`, and the URL, or the command, arguments, and working directory, that an import would write. The scan writes nothing and connects to no server.',
         parameters: [],
-        returns: 'the Codex file, then the Claude Code, Kimi Code, and ZCode files, each absent, unreadable, or read with the servers it holds that no server row holds already, and the number of the others.',
+        returns: 'the Codex file, then the Claude Code, Kimi Code, ZCode, and Antigravity files, each absent, unreadable, or read with the servers it holds that no server row holds already, and the number of the others.',
         throws: ['RemoteError `connectors/refused` when the profile cannot keep custom servers, or the server rows cannot be read.'],
       },
       {
@@ -969,13 +984,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote async limits(signal: AbortSignal): Promise<CotTranslationSnapshot>',
         description: 'Read accepted translation preferences and the current request limit without sending text.',
         parameters: [{ name: 'signal', description: 'browser query cancellation or Remote contribution withdrawal.' }],
-        returns: 'authoritative preferences, eligible routes, and maximum UTF-16 text length per request.',
+        returns: 'authoritative preferences, mounted translation mechanisms, and maximum UTF-16 text length per request.',
       },
       {
         signature: '@Remote async translate(request: TranslationRequest, signal: AbortSignal): Promise<string>',
         description: 'Translate one displayed fragment through the reader\'s selected provider.',
         parameters: [{ name: 'request', description: 'original text and Session identity supplied by the Client; provider and explicit target language match accepted preferences, while auto uses the browser locale.' }, { name: 'signal', description: 'browser cancellation or Remote contribution withdrawal.' }],
-        returns: 'translated text; an uncached inactive Session joins ordinary GUI activation before retry. Failures omit the source and provider response. Cancellation stops this caller\'s wait, not shared activation.',
+        returns: 'translated text. Only `TRANSLATION_SESSION_INACTIVE` for a supplied Session triggers ordinary GUI activation and one retry. Failures omit the source and provider response. Cancellation stops this caller\'s wait while shared activation may continue.',
       },
     ],
   },
@@ -1093,16 +1108,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'False hides the preference.',
       },
       {
-        signature: '@Remote ptcConfiguration(): { persistent: boolean; writable: boolean }',
+        signature: '@Remote ptcConfiguration(): { persistent: boolean }',
         description: 'Read PTC execution state separately from native permission checks.',
         parameters: [],
-        returns: 'Whether the shared runtime retains memory and has an editable profile entry.',
+        returns: 'Whether the shared runtime retains memory across calls.',
       },
       {
-        signature: '@Remote async enablePersistentPtc(): Promise<void>',
-        description: 'Persist in-memory PTC execution through the existing profile editor and Loader lifecycle.',
+        signature: '@Remote enablePersistentPtc(): Promise<void>',
+        description: 'Verify that the shared PTC runtime retains in-memory state; dynamic persistence enablement is not supported.',
         parameters: [],
-        returns: 'Completion after the shared runtime reload; already-persistent runtimes are left intact.',
+        returns: 'Completion when the shared runtime is already persistent.',
+        throws: ['RemoteError `cua/ptc-runtime-unavailable` when no shared PTC runtime is mounted, or `cua/ptc-persistence-unsupported` when the mounted runtime does not retain state.'],
       },
       {
         signature: '@Remote applications(): Promise<CuaApplicationState>',
@@ -1180,10 +1196,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     methods: [
       {
         signature: 'release(agent: Agent): Promise<void>',
-        description: 'Release one Agent\'s retained program environment with the dedicated runtime\'s owner release. The program process exits, a program of that Agent that is still running fails as aborted, and the next `cua_run_code` call starts a fresh process that re-creates the `cua` global. The Agent, its application grants and native connection, and the desktop applications themselves are unaffected. Held input is released. The runtime rejects that Agent\'s programs until the release settles, so the caller holds them back; after a failed release it rejects them until a later release succeeds. Resolves when no environment exists.',
+        description: 'Release one Agent\'s retained program environment with the dedicated runtime\'s owner release. The program process exits, a program of that Agent that is still running fails as aborted, and the next `cua_run_code` call starts a fresh process that re-creates the `cua` global. The Agent, its application grants and native connection, and the desktop applications themselves are unaffected. Held input is released. The runtime rejects that Agent\'s programs until the release settles, so the caller holds them back; after a failed release it rejects them until a later release succeeds. Release remains available while workingDirectory reloads. During runtime teardown, release still waits for the Agent\'s process to exit. Resolves when no environment exists.',
         parameters: [{ name: 'agent', description: 'Agent whose `cua_run_code` state owner is released.' }],
         returns: 'Completion after the process has exited, its output has drained, and held-input cleanup has settled.',
-        throws: ['When environment or input cleanup fails, reporting both causes if both fail.'],
+        throws: ['When environment or input cleanup fails, reporting both causes if both fail. An initializer cleanup failure during dependency unload also rejects release until cleanup succeeds.'],
       },
       {
         signature: 'releaseInputs(agent: Agent): Promise<void>',
@@ -1196,6 +1212,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Request-image target the provider delivered for a stored screenshot when `screenshotTarget` is configured. A host that forwards screenshots outside a model request reads the same request version with it, so the image a caller sees matches the coordinate space the provider mapped.',
         parameters: [{ name: 'image', description: 'Durable screenshot attachment from a `cua` result.' }],
         returns: 'The fixed target, or undefined when the Agent\'s model route selects the delivered version.',
+      },
+      {
+        signature: 'registerExtension(extension: CuaProgramExtension): () => void',
+        description: 'Register a tool binding and initializer statement merged onto `globalThis.cua` inside `cua_run_code`. Program-mode Agent creation waits for the latest runtime. Reload failures are logged and reject creation and release until the next extension change or provider reload succeeds.',
+        parameters: [{ name: 'extension', description: 'Tool binding and initializer statement active until disposed.' }],
+        returns: 'A one-shot disposer for this registration. Registrations of the same object share one binding and initializer until the last disposer runs. Adding or removing a binding reloads the runtime.',
       },
     ],
   },
@@ -1588,41 +1610,72 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'execHostOption',
-    summary: 'Serves the New Session execution-host option.',
-    description: 'Serves the New Session execution-host option. The execution hosts and the Session\'s selection come from `ctx.toolExecHosts`, whose `set()` validates the host and its directory and appends the Session\'s `workspace-root/change`; the directory menu reads the host through ExecHostFiles.',
+    summary: 'Serves remote workspaces.',
+    description: 'Serves remote workspaces. The hosts it offers are the registered execution hosts. Adding a workspace checks its directory on the host through ExecHostFiles and creates the placeholder directory the workspace registry adopts. A top-level Session whose header names a placeholder directory may use that workspace\'s host alone, recorded through `ctx.execHostPolicy`, which contacts no host; a Session that cannot be placed fails to start instead of running on the local machine in an empty directory.',
     methods: [
       {
-        signature: '@Remote // oxlint-disable-next-line typescript/require-await -- async keeps a refused or cancelled request a rejection, as Remote callers expect async state(session: Session, signal: AbortSignal): Promise<ExecHostOptionState>',
-        description: 'Read what the option shows for one Session: the execution hosts its tool calls can run on and its current selection. A Host without the tool-exec-host service answers no execution hosts, which leaves the option hidden.',
-        parameters: [{ name: 'session', description: 'Session whose tool execution the option describes.' }, { name: 'signal', description: 'request cancellation.' }],
-        returns: 'the execution hosts and the selection.',
+        signature: '@Remote({ mode: \'stream\' }) async* watchHosts(signal: AbortSignal): AsyncIterable<readonly ExecHostOptionHost[]>',
+        description: 'Follow the execution hosts a person can choose: the list now, then the list after each registration or removal of a host and after the exec-host-policy service or the execution-host registry loads or unloads. A Host without the exec-host-policy service lists none, because no Session could use one. The stream ends when this plugin unloads.',
+        parameters: [{ name: 'signal', description: 'ends the stream.' }],
+        returns: 'a stream of the listed execution hosts, each list in registration order.',
       },
       {
         signature: '@Remote({ mode: \'stream\' }) async* connect(handle: string, signal: AbortSignal): AsyncIterable<ExecHostOptionConnectProgress>',
         description: 'Open or reuse one execution host\'s connection, so the directory browser that follows it reads an already connected host. The stream ends once the connection is open, at once when it already is, and carries what the open reports from the moment this call joins it.',
-        parameters: [{ name: 'handle', description: 'execution host handle from {@link ExecHostOptionState.hosts}.' }, { name: 'signal', description: 'abort while connecting.' }],
+        parameters: [{ name: 'handle', description: 'execution host handle from {@link watchHosts}.' }, { name: 'signal', description: 'abort while connecting.' }],
         returns: 'the stages the open enters and the lines of its diagnostic log, in order.',
-        throws: ['RemoteError `execHostOption/unknown-host` when no execution host has the handle, or `execHostOption/unavailable` when the host cannot be reached or the Host runs no execution-host registry.'],
+        throws: ['RemoteError `execHostOption/unknown-host` when no listed execution host has the handle, or `execHostOption/unavailable` when the host cannot be reached or the Host runs no exec-host-policy service or execution-host registry.'],
       },
       {
         signature: '@Remote async listDirectories(handle: string, path: string | undefined, signal: AbortSignal): Promise<ExecHostOptionListing>',
         description: 'List one directory of an execution host, as the browser dialog lists it. Omitting `path` lists the execution host\'s home directory.',
-        parameters: [{ name: 'handle', description: 'execution host handle from {@link ExecHostOptionState.hosts}.' }, { name: 'path', description: 'absolute directory to list, or undefined for the execution host\'s home directory.' }, { name: 'signal', description: 'aborts the read.' }],
+        parameters: [{ name: 'handle', description: 'execution host handle from {@link watchHosts}.' }, { name: 'path', description: 'absolute directory to list, or undefined for the execution host\'s home directory.' }, { name: 'signal', description: 'aborts the read.' }],
         returns: 'the canonical directory, the execution host\'s home anchor, its breadcrumb ancestry, and its direct subdirectories in name order.',
-        throws: ['RemoteError `execHostOption/unknown-host` when no execution host has the handle, `execHostOption/not-a-directory` when the path is missing or is not a directory, or `execHostOption/unavailable` when the execution host cannot be reached or the Host runs no execution-host registry.'],
+        throws: ['RemoteError `execHostOption/unknown-host` when no listed execution host has the handle, `execHostOption/not-a-directory` when the path is missing or is not a directory, or `execHostOption/unavailable` when the execution host cannot be reached or the Host runs no exec-host-policy service or execution-host registry.'],
       },
       {
-        signature: '@Remote async setSelection(session: Session, handle: string, cwd: string, signal: AbortSignal): Promise<ExecHostOptionSelection>',
-        description: 'Record the execution host and directory one Session\'s following tool calls run on. The Session\'s local directory does not move: relative tool paths resolve against `cwd` on that host instead.',
-        parameters: [{ name: 'session', description: 'Session whose tool calls move.' }, { name: 'handle', description: 'execution host handle from {@link ExecHostOptionState.hosts}.' }, { name: 'cwd', description: 'absolute directory on that execution host.' }, { name: 'signal', description: 'request cancellation.' }],
-        returns: 'the committed selection, with the canonical directory the execution host reported.',
-        throws: ['RemoteError `execHostOption/unknown-host` when no execution host has the handle, `execHostOption/refused` when the Host refuses the selection, such as for a Session that has used the worktree plugin, or `execHostOption/unavailable` when the execution host could not check the directory or the Host runs no tool-exec-host service.'],
+        signature: '@Remote async createWorkspace(handle: string, cwd: string, signal: AbortSignal): Promise<ExecHostOptionWorkspace>',
+        description: 'Create the workspace directory of one directory on an execution host, or find the one created before. The directory is checked on the host first, without listing it. The returned local directory is empty and stands for the remote one: a caller registers it with the workspace registry like any folder, and each new Session started in it runs its tool calls on that host. It carries the remote directory\'s name, so the workspace registry titles the workspace like one of a local folder; the root directory of a host, which has no name, carries the host\'s display name at the time of the first call.',
+        parameters: [{ name: 'handle', description: 'execution host handle from {@link watchHosts}.' }, { name: 'cwd', description: 'absolute directory on that execution host.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the local directory that stands for the canonical directory the execution host reported.',
+        throws: ['RemoteError `execHostOption/unknown-host` when no listed execution host has the handle, `execHostOption/not-a-directory` when the path is missing or is not a directory on the host, `execHostOption/unavailable` when the execution host cannot be reached or the Host runs no exec-host-policy service or execution-host registry, or `execHostOption/workspace-failed` when the local directory cannot be created.'],
+      },
+    ],
+  },
+  {
+    key: 'execHostPolicy',
+    summary: 'Reads and records the hosts a Session\'s tool calls may run on and the one they run on, and reports whether its model can reach more than one of them.',
+    description: 'Reads and records the hosts a Session\'s tool calls may run on and the one they run on, and reports whether its model can reach more than one of them. No operation contacts a host.',
+    methods: [
+      {
+        signature: 'canSwitchHosts(session: Session): boolean',
+        description: 'Read whether the model of one Session can run tool calls on more than one machine: with `change_host` in the switch style, the host argument in the parameter style, or prefixed tools in the prefix style. Plugins that build model context read it: when the model can, they name the host of each path; when it cannot, a selected execution host is the Agent\'s only machine. The answer is the length of the Session\'s allowed hosts alone, not the machine its calls run on. With one listed machine the switch style offers neither host tool, so while the selection is outside the list, the calls that follow it are refused until a Host operation selects the listed machine; the parameter and prefix styles decide each call by its host argument or prefixed name.',
+        parameters: [{ name: 'session', description: 'Session whose allowed hosts decide.' }],
+        returns: 'whether the Session\'s allowed hosts hold more than one machine.',
       },
       {
-        signature: '@Remote async clearSelection(session: Session, signal: AbortSignal): Promise<void>',
-        description: 'Record that one Session\'s following tool calls run on the local machine, which keeps the Session\'s local directory. A Session already on the local machine records nothing.',
-        parameters: [{ name: 'session', description: 'Session whose tool calls return to the local machine.' }, { name: 'signal', description: 'request cancellation.' }],
-        throws: ['RemoteError `execHostOption/refused` when the Host refuses the change, such as for a Session that has used the worktree plugin, or `execHostOption/unavailable` when the Host runs no tool-exec-host service.'],
+        signature: 'allowedHosts(session: Session): readonly AllowedHost[]',
+        description: 'Read the machines one Session\'s tool calls may run on.',
+        parameters: [{ name: 'session', description: 'Session whose list is read.' }],
+        returns: 'the list {@link setAllowedHosts} last recorded; the local machine alone before any.',
+      },
+      {
+        signature: 'setAllowedHosts(session: Session, hosts: readonly AllowedHost[]): void',
+        description: 'Replace the machines one Session\'s tool calls may run on. The call records the list and nothing else: it contacts no host, checks neither that an execution host is registered nor that its directory exists, and leaves the host the Session\'s calls run on unchanged, so calls on a machine the new list lacks are refused until setCurrentHost or the model selects a listed one. A caller that takes a host or a directory from outside this process checks it before this call. A list equal to the recorded one, with the same machines and directories in the same order, records nothing.',
+        parameters: [{ name: 'session', description: 'Session whose list changes.' }, { name: 'hosts', description: 'the complete list. Each machine appears once: the local machine, or an execution host by `id`, which is at least one character, with the directory relative paths resolve against there.' }],
+        throws: ['ExecHostSelectionError when the list is empty, names the local machine or one execution host more than once, or carries an execution host with an empty `id`; nothing is recorded.'],
+      },
+      {
+        signature: 'currentHost(session: Session): AllowedHost',
+        description: 'Read the machine one Session\'s tool calls run on.',
+        parameters: [{ name: 'session', description: 'Session whose selection is read.' }],
+        returns: 'the local machine, or the selected execution host with its directory, as `ctx.workingDirectory.host(session)` reports it.',
+      },
+      {
+        signature: 'async setCurrentHost(agent: Agent, host: AllowedHost, signal?: AbortSignal): Promise<void>',
+        description: 'Run one Session\'s following tool calls on one of the machines it may use. The call contacts no host and checks no directory. It records the selection through `ctx.workingDirectory.setHost()`, which keeps the Session\'s local working directory and orders the call with the Session\'s directory moves. A Session whose calls already run on that listed machine, in that directory for an execution host, records nothing. The machine must be in the Session\'s allowed hosts: the call changes the selection and never the list.',
+        parameters: [{ name: 'agent', description: 'Agent of the Session whose selection changes.' }, { name: 'host', description: 'the local machine, or an execution host the Session\'s allowed hosts hold, with the absolute directory relative paths resolve against there. The directory is recorded as given and may differ from the one the list names.' }, { name: 'signal', description: 'cancellation before the selection is recorded.' }],
+        throws: ['ExecHostSelectionError when the Session\'s allowed hosts do not hold the machine; nothing is recorded.', 'the rejection of a `working-directory/access` listener, for example the worktree plugin\'s `WORKTREE_HOST_UNSUPPORTED` while the Session\'s directory is in a worktree; nothing is recorded.'],
       },
     ],
   },
@@ -1750,9 +1803,39 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'forge',
-    summary: 'Registry of forge providers.',
-    description: 'Registry of forge providers. Watchers of one change request share a single polling loop, which reads its snapshot while a snapshot watcher remains and its brief otherwise. Each forge has at most one snapshot fetch and one brief fetch in flight; each batches every due change request of that forge at its level, and those past the midpoint of the wait after a status, so change requests that became due at different times come to share one fetch. A fetch calls a provider that names a batch size once per that many change requests of a host, and settles the results of each call when it returns.',
+    summary: 'Registry of forge providers, with the mapping between URLs and change requests and the probes of a host.',
+    description: 'Registry of forge providers, with the mapping between URLs and change requests and the probes of a host. One provider serves one forge family on the hosts it lists. The operations on a change request are on the six domain services below; a plugin injects `forge` and each domain service it reads, such as `forge:status`.',
     methods: [
+      {
+        signature: 'declare readonly status: ForgeStatusService',
+        description: 'Status polling of watched change requests.',
+        parameters: [],
+      },
+      {
+        signature: 'declare readonly actions: ForgeActionService',
+        description: 'Changes to a change request itself.',
+        parameters: [],
+      },
+      {
+        signature: 'declare readonly code: ForgeCodeService',
+        description: 'Reads of a change request\'s code.',
+        parameters: [],
+      },
+      {
+        signature: 'declare readonly review: ForgeReviewService',
+        description: 'Review threads, submitted reviews, and viewed marks.',
+        parameters: [],
+      },
+      {
+        signature: 'declare readonly discussion: ForgeDiscussionService',
+        description: 'Description, activity, and conversation comments.',
+        parameters: [],
+      },
+      {
+        signature: 'declare readonly viewer: ForgeViewerService',
+        description: 'Lists of the signed-in user\'s change requests.',
+        parameters: [],
+      },
       {
         signature: 'register(provider: ForgeProvider): ForgeRegistrationHandle',
         description: 'Register the provider of one forge family as an effect on the calling fiber. Watches of that forge receive an `unavailable` failure when the registration ends. Unregistering cancels and awaits its in-flight calls; results from the withdrawn registration are discarded.',
@@ -1783,202 +1866,210 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Build the canonical web URL of a change request.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }],
         returns: 'the provider\'s canonical URL.',
-        throws: ['when no provider serves the change request\'s forge.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge.'],
       },
       {
-        signature: 'async findByHead(repository: ForgeRepository, branch: string, signal: AbortSignal): Promise<readonly ChangeRequestRef[]>',
+        signature: 'async findByHead(repository: ForgeRepository, branch: string, signal: AbortSignal): Promise<readonly ChangeRequestRef[] | ForgeFailure>',
         description: 'Find open change requests whose head is `branch`, excluding the default branch and forks.',
         parameters: [{ name: 'repository', description: 'repository served by a registered provider.' }, { name: 'branch', description: 'head branch name on the host.' }, { name: 'signal', description: 'cancellation for the lookup.' }],
-        returns: 'matching change requests, newest first as the provider reports them.',
-        throws: ['when no provider serves the repository\'s forge or the lookup fails.'],
+        returns: 'matching change requests, newest first as the provider reports them, or the provider\'s failure.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the repository\'s forge.'],
       },
       {
         signature: 'async readiness(repository: Pick<ForgeRepository, \'forge\' | \'host\'>, signal: AbortSignal): Promise<ForgeReadiness>',
         description: 'Report whether a provider can reach one host with current credentials. A provider replaced while it is probed gives no answer; its successor is probed instead.',
         parameters: [{ name: 'repository', description: 'forge family of a registered provider and the host to probe; a repository names both.' }, { name: 'signal', description: 'cancellation for the probe.' }],
         returns: 'the provider\'s readiness for the host.',
-        throws: ['when no provider serves the forge.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the forge.'],
       },
+    ],
+  },
+  {
+    key: 'forge:actions',
+    summary: 'Changes to a change request itself: its state, merge, automatic merge, head branch, failed checks, and requested reviewers.',
+    description: 'Changes to a change request itself: its state, merge, automatic merge, head branch, failed checks, and requested reviewers. Provided as `forge:actions`; a plugin that lists `forge` and `forge:actions` in `inject` reads it as `ctx.forge.actions`.',
+    methods: [
       {
         signature: 'async markReady(ref: ChangeRequestRef, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
         description: 'Mark a draft change request ready for review, then poll it at once when it is watched.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'signal', description: 'cancellation of the request.' }],
         returns: 'undefined once the host accepted the change, or why it did not.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
         signature: 'async changeState(ref: ChangeRequestRef, change: ChangeRequestStateChange, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
         description: 'Change the state of a change request, then poll it at once when it is watched.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'change', description: 'the change of state to ask the host for.' }, { name: 'signal', description: 'cancellation of the request.' }],
         returns: 'undefined once the host accepted the change, or why it did not; a provider that changes no state fails.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
         signature: 'async merge(ref: ChangeRequestRef, request: MergeRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
         description: 'Merge a change request while its head is still `request.headSha`, then poll it at once when it is watched.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'merge method and the head commit the user confirmed.' }, { name: 'signal', description: 'cancellation of the request.' }],
         returns: 'undefined once the host merged it, or why it did not.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async rerunChecks(ref: ChangeRequestRef, request: ForgeRerunRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
-        description: 'Rerun the failed checks of a change request\'s head commit while the head is still `request.headSha`, then poll it at once when it is watched.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'the head commit whose checks the user saw.' }, { name: 'signal', description: 'cancellation of the request.' }],
-        returns: 'undefined once the host accepted the rerun, or why it did not; a provider that reruns no checks fails.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async requestReviews( ref: ChangeRequestRef, request: ForgeReviewersRequest, signal: AbortSignal, ): Promise<ForgeActionFailure | undefined>',
-        description: 'Request reviews of a change request from more reviewers, then poll it at once when it is watched.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'the reviewers to ask.' }, { name: 'signal', description: 'cancellation of the request.' }],
-        returns: 'undefined once the host accepted the request, or why it did not; a provider that requests no reviews fails.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async reviewerCandidates( ref: ChangeRequestRef, query: string, signal: AbortSignal, ): Promise<readonly ForgeReviewerCandidate[] | ForgeFailure>',
-        description: 'List accounts a review of a change request can be requested from.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'query', description: 'text the login or name contains; empty for the host\'s suggestions and first accounts.' }, { name: 'signal', description: 'cancellation of the read.' }],
-        returns: 'the accounts, the host\'s suggestions first, or why the host did not list them; a provider that requests no reviews returns `unsupported`.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async updateBranch(ref: ChangeRequestRef, request: BranchUpdateRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
-        description: 'Bring the base branch\'s new commits into a change request\'s head branch while its head is still `request.headSha`, then poll it at once when it is watched.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'update method and the head commit the user confirmed.' }, { name: 'signal', description: 'cancellation of the request.' }],
-        returns: 'undefined once the host accepted the update, or why it did not; a provider that updates no branches fails.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
         signature: 'async setAutoMerge( ref: ChangeRequestRef, request: AutoMergeRequest, signal: AbortSignal, ): Promise<ForgeActionFailure | undefined>',
         description: 'Turn the host\'s automatic merge of a change request on, while its head is still the request\'s `headSha`, or off, then poll it at once when it is watched.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'on with the merge method and the head commit the user confirmed, or off.' }, { name: 'signal', description: 'cancellation of the request.' }],
         returns: 'undefined once the host accepted it, or why it did not; a provider that sets no automatic merge fails.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
-        signature: 'async fetchChecks(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestSnapshot | ForgeFailure>',
-        description: 'Read complete check details independently of periodic polling.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'signal', description: 'cancellation of the detail view.' }],
-        returns: 'a complete snapshot or the provider\'s failure; unsupported providers return unavailable.',
-        throws: ['on cancellation, provider disposal, or expiry of this read\'s own `fetchTimeoutMs` deadline.'],
+        signature: 'async updateBranch(ref: ChangeRequestRef, request: BranchUpdateRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
+        description: 'Bring the base branch\'s new commits into a change request\'s head branch while its head is still `request.headSha`, then poll it at once when it is watched.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'update method and the head commit the user confirmed.' }, { name: 'signal', description: 'cancellation of the request.' }],
+        returns: 'undefined once the host accepted the update, or why it did not; a provider that updates no branches fails.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
+      {
+        signature: 'async rerunChecks(ref: ChangeRequestRef, request: ForgeRerunRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
+        description: 'Rerun the failed checks of a change request\'s head commit while the head is still `request.headSha`, then poll it at once when it is watched.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'the head commit whose checks the user saw.' }, { name: 'signal', description: 'cancellation of the request.' }],
+        returns: 'undefined once the host accepted the rerun, or why it did not; a provider that reruns no checks fails.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+      {
+        signature: 'async requestReviews( ref: ChangeRequestRef, request: ForgeReviewersRequest, signal: AbortSignal, ): Promise<ForgeActionFailure | undefined>',
+        description: 'Request reviews of a change request from more reviewers, then poll it at once when it is watched.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'the reviewers to ask.' }, { name: 'signal', description: 'cancellation of the request.' }],
+        returns: 'undefined once the host accepted the request, or why it did not; a provider that requests no reviews fails.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+      {
+        signature: 'async reviewerCandidates( ref: ChangeRequestRef, query: string, signal: AbortSignal, ): Promise<readonly ForgeReviewerCandidate[] | ForgeFailure>',
+        description: 'List accounts a review of a change request can be requested from.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'query', description: 'text the login or name contains; empty for the host\'s suggestions and first accounts.' }, { name: 'signal', description: 'cancellation of the read.' }],
+        returns: 'the accounts, the host\'s suggestions first, or why the host did not list them; a provider that requests no reviews returns `unsupported`.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+    ],
+  },
+  {
+    key: 'forge:code',
+    summary: 'Reads of a change request\'s code: its diff, its commits, the changes between two commits, and the text of its files.',
+    description: 'Reads of a change request\'s code: its diff, its commits, the changes between two commits, and the text of its files. Provided as `forge:code`; a plugin that lists `forge` and `forge:code` in `inject` reads it as `ctx.forge.code`.',
+    methods: [
       {
         signature: 'async diff(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<string | ForgeFailure>',
         description: 'Read the changes of a change request at one head commit as its host computes them. The first `stale` failure at a head commit polls a watched change request again at once, so its next status names the current head; later stale reads at the same commit wait for the regular poll, which bounds the reads while the host\'s answers disagree. When the latest status of a watched change request names `headSha`, its `baseSha` goes to the provider, which may then read the patch while it confirms the head.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'headSha', description: 'head commit the patch must describe, usually the head of the latest status.' }, { name: 'signal', description: 'cancellation of the read.' }],
         returns: 'one unified patch with `a/` and `b/` path prefixes, or why the host did not provide it at `headSha`.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async readReview(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeReviewData | ForgeFailure>',
-        description: 'Read the review threads of a change request at one head commit. A `stale` failure polls a watched change request again as ForgeService.diff does.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'headSha', description: 'head commit the threads must be read at, usually the head of the displayed diff.' }, { name: 'signal', description: 'cancellation of the read.' }],
-        returns: 'the threads read at `headSha`, or why the host did not provide them; `unsupported` when the provider cannot read reviews.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async writeReview(ref: ChangeRequestRef, write: ForgeReviewWrite, signal: AbortSignal): Promise<ForgeReviewWriteResult>',
-        description: 'Write to the review threads or the pending review of a change request while its head is still `write.headSha`, then poll the change request at once when it is watched, unless the provider cannot write reviews. A `stale` result polls it as a stale read does; a write the host took is announced with `forge/review-changed`.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'write', description: 'the write and the head commit the user saw.' }, { name: 'signal', description: 'cancellation of the write.' }],
-        returns: 'whether the host took the write; `unsupported` when the provider cannot write reviews, and `unknown` when the outcome must be checked on the host before the write is tried again.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async viewedFiles(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeViewedFiles | ForgeFailure | undefined>',
-        description: 'Read the signed-in user\'s viewed marks on the files of a change request at one head commit. A `stale` failure polls a watched change request again as ForgeService.diff does.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'headSha', description: 'head commit the marks must be read at, usually the head of the displayed diff.' }, { name: 'signal', description: 'cancellation of the read.' }],
-        returns: 'the marks read at `headSha`, why the host did not provide them, or undefined when the provider keeps no viewed marks.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async setViewed(ref: ChangeRequestRef, request: ForgeViewedRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
-        description: 'Set or clear the signed-in user\'s viewed mark on one file of a change request while its head is still `request.headSha`. A `stale` failure polls a watched change request again as ForgeService.diff does; a saved mark is announced with `forge/review-changed`.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'the file, its mark, and the head commit the user saw.' }, { name: 'signal', description: 'cancellation of the request.' }],
-        returns: 'undefined once the host saved the mark, or why it did not; a provider that keeps no viewed marks fails.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
         signature: 'async commits(ref: ChangeRequestRef, signal: AbortSignal): Promise<ForgeCommitList | ForgeFailure | undefined>',
         description: 'List the commits of a change request at its current head.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'signal', description: 'cancellation of the read.' }],
         returns: 'the commits, why the host did not provide them, or undefined when the provider does not read commits.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
         signature: 'async compare(ref: ChangeRequestRef, base: string, head: string, signal: AbortSignal): Promise<string | ForgeFailure>',
         description: 'Read the changes between two commits of a change request\'s repository.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'base', description: 'full object name of the commit compared from.' }, { name: 'head', description: 'full object name of a commit that descends from `base`.' }, { name: 'signal', description: 'cancellation of the read.' }],
         returns: 'one unified patch with `a/` and `b/` path prefixes, or why the host did not provide it; a provider that does not read commits returns `unavailable`.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
         signature: 'async mergeBase(ref: ChangeRequestRef, base: string, head: string, signal: AbortSignal): Promise<string | ForgeFailure>',
         description: 'Find the merge base of two commits of a change request\'s repository: the commit whose files the old side of the change request\'s diff shows when `base` is the snapshot\'s `baseSha` and `head` its `headSha`.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'base', description: 'full object name of the base commit.' }, { name: 'head', description: 'full object name of the head commit.' }, { name: 'signal', description: 'cancellation of the read.' }],
         returns: 'the merge base\'s full object name, or why the host did not provide it; `unsupported` when the provider cannot name merge bases.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'viewerSources(): ForgeViewerSource[]',
-        description: 'List the viewer lists every registered provider offers; `forge/providers-changed` announces a change.',
-        parameters: [],
-        returns: 'one source per provider that declares viewer lists and reads them, in registration order.',
-      },
-      {
-        signature: 'async listForViewer(forge: string, query: ForgeViewerQuery, signal: AbortSignal): Promise<ForgeViewerList | ForgeFailure>',
-        description: 'Read the change requests of one list, in one state, that involve the signed-in user.',
-        parameters: [{ name: 'forge', description: 'forge family of a registered provider.' }, { name: 'query', description: 'host, list, state, order, repository, author, and limit of the read.' }, { name: 'signal', description: 'cancellation of the read.' }],
-        returns: 'the list, or why the host did not provide it; `unsupported` when the provider does not offer the host or list.',
-        throws: ['when no provider serves `forge`, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async countForViewer(forge: string, host: string, signal: AbortSignal): Promise<ReadonlyMap<ForgeViewerFilter, number> | ForgeFailure>',
-        description: 'Count the change requests in each viewer list a provider offers on one host.',
-        parameters: [{ name: 'forge', description: 'forge family of a registered provider.' }, { name: 'host', description: 'lowercase host name the provider lists on.' }, { name: 'signal', description: 'cancellation of the read.' }],
-        returns: 'the count of each list, or why the host did not provide them; `unsupported` when the provider does not list on `host`.',
-        throws: ['when no provider serves `forge`, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async readDescription(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestDescription | ForgeFailure>',
-        description: 'Read the description and labels of a change request.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'signal', description: 'cancellation of the read.' }],
-        returns: 'the description, or why the host did not provide it; `unsupported` when the provider reads no descriptions.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async readActivity(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestActivity | ForgeFailure>',
-        description: 'Read the activity of a change request: its comments, submitted reviews, commits, and changes of state.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'signal', description: 'cancellation of the read.' }],
-        returns: 'the activity, or why the host did not provide it; `unsupported` when the provider reads no activity.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async addComment(ref: ChangeRequestRef, body: string, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
-        description: 'Add a comment to a change request\'s conversation, then poll it at once when it is watched.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'body', description: 'Markdown source of the comment.' }, { name: 'signal', description: 'cancellation of the request.' }],
-        returns: 'undefined once the host saved the comment, or why it did not; a provider that adds no comments fails.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
-      },
-      {
-        signature: 'async submitReview(ref: ChangeRequestRef, request: ForgeReviewRequest, signal: AbortSignal): Promise<ForgeReviewResult>',
-        description: 'Publish one comment or a completed review, then refresh the watched status; a publication the host took is announced with `forge/review-changed`.',
-        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'explicitly selected commit, comments, and review decision.' }, { name: 'signal', description: 'request cancellation.' }],
-        returns: 'a publication URL or a failure, including an unknown write outcome.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
         signature: 'async fileText(ref: ChangeRequestRef, commit: string, path: string, signal: AbortSignal): Promise<string | ForgeFailure>',
         description: 'Read the text of one file at a commit of a change request\'s repository.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'commit', description: 'commit object name.' }, { name: 'path', description: 'path relative to the repository root.' }, { name: 'signal', description: 'cancellation of the read.' }],
         returns: 'the text, or why the host did not provide it.',
-        throws: ['when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
       },
       {
         signature: 'fileUrl(ref: ChangeRequestRef, commit: string, path: string): string',
         description: 'Build the web page of one file at a commit of a change request\'s repository.',
         parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'commit', description: 'commit object name.' }, { name: 'path', description: 'path relative to the repository root.' }],
         returns: 'the provider\'s URL.',
-        throws: ['when no provider serves the change request\'s forge.'],
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge.'],
       },
+    ],
+  },
+  {
+    key: 'forge:discussion',
+    summary: 'Description, activity, and conversation comments of a change request, provided as `forge:discussion`; a plugin that lists `forge` and `forge:discussion` in `inject` reads it as `ctx.forge.discussion`.',
+    description: 'Description, activity, and conversation comments of a change request, provided as `forge:discussion`; a plugin that lists `forge` and `forge:discussion` in `inject` reads it as `ctx.forge.discussion`.',
+    methods: [
+      {
+        signature: 'async readDescription(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestDescription | ForgeFailure>',
+        description: 'Read the description and labels of a change request.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'signal', description: 'cancellation of the read.' }],
+        returns: 'the description, or why the host did not provide it; `unsupported` when the provider reads no descriptions.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+      {
+        signature: 'async readActivity(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestActivity | ForgeFailure>',
+        description: 'Read the activity of a change request: its comments, submitted reviews, commits, and changes of state.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'signal', description: 'cancellation of the read.' }],
+        returns: 'the activity, or why the host did not provide it; `unsupported` when the provider reads no activity.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+      {
+        signature: 'async addComment(ref: ChangeRequestRef, body: string, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
+        description: 'Add a comment to a change request\'s conversation, then poll it at once when it is watched.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'body', description: 'Markdown source of the comment.' }, { name: 'signal', description: 'cancellation of the request.' }],
+        returns: 'undefined once the host saved the comment, or why it did not; a provider that adds no comments fails.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+    ],
+  },
+  {
+    key: 'forge:review',
+    summary: 'Review threads, submitted reviews, and viewed marks of a change request, provided as `forge:review`; a plugin that lists `forge` and `forge:review` in `inject` reads it as `ctx.forge.review`.',
+    description: 'Review threads, submitted reviews, and viewed marks of a change request, provided as `forge:review`; a plugin that lists `forge` and `forge:review` in `inject` reads it as `ctx.forge.review`. Reads and writes name the head commit the caller saw; a change the host accepted is announced with `forge/review-changed`.',
+    methods: [
+      {
+        signature: 'async read(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeReviewData | ForgeFailure>',
+        description: 'Read the review threads of a change request at one head commit. A `stale` failure polls a watched change request again as `ctx.forge.code.diff` does.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'headSha', description: 'head commit the threads must be read at, usually the head of the displayed diff.' }, { name: 'signal', description: 'cancellation of the read.' }],
+        returns: 'the threads read at `headSha`, or why the host did not provide them; `unsupported` when the provider cannot read reviews.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+      {
+        signature: 'async write(ref: ChangeRequestRef, write: ForgeReviewWrite, signal: AbortSignal): Promise<ForgeReviewWriteResult>',
+        description: 'Write to the review threads or the pending review of a change request while its head is still `write.headSha`, then poll the change request at once when it is watched, unless the provider cannot write reviews. A `stale` result polls it as a stale read does; a write the host took is announced with `forge/review-changed`.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'write', description: 'the write and the head commit the user saw.' }, { name: 'signal', description: 'cancellation of the write.' }],
+        returns: 'whether the host took the write; `unsupported` when the provider cannot write reviews, and `unknown` when the outcome must be checked on the host before the write is tried again.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+      {
+        signature: 'async submit(ref: ChangeRequestRef, request: ForgeReviewRequest, signal: AbortSignal): Promise<ForgeReviewResult>',
+        description: 'Publish one comment or a completed review, then refresh the watched status; a publication the host took is announced with `forge/review-changed`.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'explicitly selected commit, comments, and review decision.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'a publication URL or a failure, including an unknown write outcome.',
+      },
+      {
+        signature: 'async viewedFiles(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeViewedFiles | ForgeFailure | undefined>',
+        description: 'Read the signed-in user\'s viewed marks on the files of a change request at one head commit. A `stale` failure polls a watched change request again as `ctx.forge.code.diff` does.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'headSha', description: 'head commit the marks must be read at, usually the head of the displayed diff.' }, { name: 'signal', description: 'cancellation of the read.' }],
+        returns: 'the marks read at `headSha`, why the host did not provide them, or undefined when the provider keeps no viewed marks.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+      {
+        signature: 'async setViewed(ref: ChangeRequestRef, request: ForgeViewedRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>',
+        description: 'Set or clear the signed-in user\'s viewed mark on one file of a change request while its head is still `request.headSha`. A `stale` failure polls a watched change request again as `ctx.forge.code.diff` does; a saved mark is announced with `forge/review-changed`.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'request', description: 'the file, its mark, and the head commit the user saw.' }, { name: 'signal', description: 'cancellation of the request.' }],
+        returns: 'undefined once the host saved the mark, or why it did not; a provider that keeps no viewed marks fails.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge, or with `signal.reason` when it aborts.'],
+      },
+    ],
+  },
+  {
+    key: 'forge:status',
+    summary: 'Status polling of watched change requests, provided as `forge:status`; a plugin that lists `forge` and `forge:status` in `inject` reads it as `ctx.forge.status`.',
+    description: 'Status polling of watched change requests, provided as `forge:status`; a plugin that lists `forge` and `forge:status` in `inject` reads it as `ctx.forge.status`. Watchers of one change request share a single polling loop, which reads its snapshot while a snapshot watcher remains and its brief otherwise. Each forge has at most one snapshot fetch and one brief fetch in flight; each batches every due change request of that forge at its level, and those past the midpoint of the wait after a status, so change requests that became due at different times come to share one fetch. A fetch calls a provider that names a batch size once per that many change requests of a host, and settles the results of each call when it returns.',
+    methods: [
       {
         signature: 'watch(ref: ChangeRequestRef, listener: ChangeRequestListener, options: ChangeRequestWatchOptions = {}): () => void',
         description: 'Watch the snapshot of one change request as an effect on the calling fiber. Its first snapshot watcher polls it at once, and a later one does when `options.maxAgeMs` is given and the latest result is older. Listeners receive every later snapshot poll result, and `latest` returns the current one. While a snapshot watcher remains, polls read the snapshot; polling stops when the last watcher of the snapshot and the brief leaves. Listeners must not throw; a thrown error is logged and skipped.',
@@ -1992,6 +2083,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the disposer that stops this watch.',
       },
       {
+        signature: 'latest(ref: ChangeRequestRef): ChangeRequestUpdate | undefined',
+        description: 'Read the latest snapshot poll result of a watched change request.',
+        parameters: [{ name: 'ref', description: 'change request to read.' }],
+        returns: 'the latest result, or undefined before the first snapshot poll settled or without a watch.',
+      },
+      {
         signature: 'refresh(ref: ChangeRequestRef, options: ChangeRequestWatchOptions = {}): void',
         description: 'Poll a watched change request at once, including after a terminal state. A fetch already in flight is followed immediately by another fetch; an unwatched change request is unchanged. With `options.maxAgeMs`, the caller needs a status no older than that many milliseconds: a change request whose latest poll at either level, in flight or settled, started within them is left alone, and so is a merged one, whose status is final.',
         parameters: [{ name: 'ref', description: 'change request to poll.' }, { name: 'options', description: 'when the caller needs a status newer than the latest one.' }],
@@ -2002,17 +2099,45 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'ref', description: 'change request the caller expects to change.' }],
       },
       {
-        signature: 'latest(ref: ChangeRequestRef): ChangeRequestUpdate | undefined',
-        description: 'Read the latest snapshot poll result of a watched change request.',
-        parameters: [{ name: 'ref', description: 'change request to read.' }],
-        returns: 'the latest result, or undefined before the first snapshot poll settled or without a watch.',
+        signature: 'async fetchChecks(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestSnapshot | ForgeFailure>',
+        description: 'Read complete check details independently of periodic polling.',
+        parameters: [{ name: 'ref', description: 'change request served by a registered provider.' }, { name: 'signal', description: 'cancellation of the detail view.' }],
+        returns: 'a complete snapshot or the provider\'s failure; unsupported providers return unavailable.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves the change request\'s forge; also on cancellation, provider disposal, or expiry of this read\'s own `fetchTimeoutMs` deadline.'],
+      },
+    ],
+  },
+  {
+    key: 'forge:viewer',
+    summary: 'Lists of the signed-in user\'s change requests across repositories, provided as `forge:viewer`; a plugin that lists `forge` and `forge:viewer` in `inject` reads it as `ctx.forge.viewer`.',
+    description: 'Lists of the signed-in user\'s change requests across repositories, provided as `forge:viewer`; a plugin that lists `forge` and `forge:viewer` in `inject` reads it as `ctx.forge.viewer`.',
+    methods: [
+      {
+        signature: 'sources(): ForgeViewerSource[]',
+        description: 'List the viewer lists every registered provider offers; `forge/providers-changed` announces a change.',
+        parameters: [],
+        returns: 'one source per provider that reads viewer lists, in registration order.',
+      },
+      {
+        signature: 'async list(forge: string, query: ForgeViewerQuery, signal: AbortSignal): Promise<ForgeViewerList | ForgeFailure>',
+        description: 'Read the change requests of one list, in one state, that involve the signed-in user.',
+        parameters: [{ name: 'forge', description: 'forge family of a registered provider.' }, { name: 'query', description: 'host, list, state, order, repository, author, and limit of the read.' }, { name: 'signal', description: 'cancellation of the read.' }],
+        returns: 'the list, or why the host did not provide it; `unsupported` when the provider does not offer the host or list.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves `forge`, or with `signal.reason` when it aborts.'],
+      },
+      {
+        signature: 'async count(forge: string, host: string, signal: AbortSignal): Promise<ReadonlyMap<ForgeViewerFilter, number> | ForgeFailure>',
+        description: 'Count the change requests in each viewer list a provider offers on one host.',
+        parameters: [{ name: 'forge', description: 'forge family of a registered provider.' }, { name: 'host', description: 'lowercase host name the provider lists on.' }, { name: 'signal', description: 'cancellation of the read.' }],
+        returns: 'the count of each list, or why the host did not provide them; `unsupported` when the provider does not list on `host`.',
+        throws: ['ForgeError `FORGE_PROVIDER_UNAVAILABLE` when no provider serves `forge`, or with `signal.reason` when it aborts.'],
       },
     ],
   },
   {
     key: 'forgePanel',
     summary: 'Serves the forge panel.',
-    description: 'Serves the forge panel. Following a Session inspects the checkout of its current directory using the Session\'s permissions and execution world, recognizes the code host of the upstream remote or `origin`, probes sign-in for that host, and polls the Session\'s bound change requests through `ctx.forge` until the last follower of that Session leaves. A worktree request makes the panel create a branch and checkout through an optional `ctx.worktrees` and enter it while the Session\'s first message waits in the inbox, or at the first step proposal of a message no wait took. After a failed or stopped attempt the message keeps waiting for another attempt or for the request to be withdrawn. A message also waits while the worktree the Session works in is gone, until that worktree is checked out again or left for the source checkout. Changes to a Session\'s checkout run as Agent maintenance, so a message that arrives meanwhile waits for them.',
+    description: 'Serves the forge panel. Following a Session inspects the checkout of its current directory using the Session\'s permissions and execution world, recognizes the code host of the upstream remote or `origin`, probes sign-in for that host, and polls the Session\'s bound change requests through `ctx.forge.status` until the last follower of that Session leaves. An optional `ctx.worktrees` names the worktree the Session started in: the panel shows its base and whether its directory is gone, the `branch` scope forks where it started, and `restoreWorktree` asks that service to check it out again.',
     methods: [
       {
         signature: '@Remote({ mode: \'stream\' }) async *follow(session: Session, signal: AbortSignal): AsyncIterable<ForgePanelState>',
@@ -2064,7 +2189,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote({ mode: \'stream\' }) async *reviewChangeRequest(url: string, signal: AbortSignal): AsyncIterable<ForgeReviewChangeRequest>',
-        description: 'Stream one change request the review page shows in full: its latest polling result first, then each later result and each review change `forge/review-changed` announces for it. The change request is polled through `ctx.forge` while the stream lasts. Review page reads and actions name a change request by URL and need no Session binding, so only callers that may use the Host\'s code host credentials reach them.',
+        description: 'Stream one change request the review page shows in full: its latest polling result first, then each later result and each review change `forge/review-changed` announces for it. The change request is polled through `ctx.forge.status` while the stream lasts. Review page reads and actions name a change request by URL and need no Session binding, so only callers that may use the Host\'s code host credentials reach them.',
         parameters: [{ name: 'url', description: 'web URL of the change request.' }, { name: 'signal', description: 'ends the stream.' }],
         returns: 'frames, each complete.',
         throws: ['`forgePanel/unrecognized-url` when no provider serves the URL.'],
@@ -2207,19 +2332,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['`forgePanel/unrecognized-url` when no provider serves the URL.'],
       },
       {
-        signature: '@Remote async worktreeCleanup(sessionId: SessionId, revision: number | null): Promise<WorktreeCleanup | null>',
-        description: 'Read or await the worktree service\'s archive cleanup of the Session\'s checkout.',
-        parameters: [{ name: 'sessionId', description: 'Session whose cleanup is visible to the caller; reading neither loads nor resumes it.' }, { name: 'revision', description: 'null reads now; a matching revision waits for completion.' }],
-        returns: 'the cleanup state, or null without a worktree service, an attempt, or a current revision.',
-      },
-      {
-        signature: '@Remote async worktreeBases(session: Session, query: string, signal: AbortSignal): Promise<ForgeWorktreeBases>',
-        description: 'List the branches that can start a worktree of the Session\'s current checkout: the checked-out branch, each remote\'s default branch, other local branches, and each remote\'s other remote-tracking branches, remotes in the order the panel recognizes code hosts.',
-        parameters: [{ name: 'session', description: 'Session whose checkout is read.' }, { name: 'query', description: 'text the branch names must contain, ignoring case; empty for every branch.' }, { name: 'signal', description: 'request cancellation.' }],
-        returns: 'the branches, at most `maxBranches` local branches and `maxBranches` per remote, most recently committed first.',
-        throws: ['`forgePanel/not-a-checkout` outside a checkout; the Git error when Git fails or the listed refs exceed `maxDiffBytes`.'],
-      },
-      {
         signature: '@Remote async diffBases(session: Session, head: string | null, query: string, signal: AbortSignal): Promise<ForgeBaseBranches>',
         description: 'List the branches the `branch` scope can compare with, for the Session\'s current checkout or for a head branch read in its place.',
         parameters: [{ name: 'session', description: 'Session whose checkout is read.' }, { name: 'head', description: 'full ref of the branch the scope reads in place of the checked-out one, or null for the checkout.' }, { name: 'query', description: 'text the branch names must contain, ignoring case; empty for every branch.' }, { name: 'signal', description: 'request cancellation.' }],
@@ -2327,7 +2439,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async changeRequestViewed( session: Session, url: string, headSha: string, fresh: boolean, signal: AbortSignal, ): Promise<ForgeViewedFiles | null>',
-        description: 'Read the signed-in user\'s viewed marks on the files of a change request of a Session, which the host keeps for the whole change request. Marks read at the same head are kept in memory and returned until they are `reviewRefreshMs` old or `maxCachedReviewBytes` evicts them; a mark saved through `ctx.forge` at that head replaces the kept state of its file, so the read after a save costs no request.',
+        description: 'Read the signed-in user\'s viewed marks on the files of a change request of a Session, which the host keeps for the whole change request. Marks read at the same head are kept in memory and returned until they are `reviewRefreshMs` old or `maxCachedReviewBytes` evicts them; a mark saved through `ctx.forge.review.setViewed` at that head replaces the kept state of its file, so the read after a save costs no request.',
         parameters: [{ name: 'session', description: 'Session the change request is bound to.' }, { name: 'url', description: 'binding URL of the change request.' }, { name: 'headSha', description: 'head commit of the shown diff; marks read at another head are refused.' }, { name: 'fresh', description: 'whether to read the host although kept marks could answer, as after a refresh.' }, { name: 'signal', description: 'request cancellation.' }],
         returns: 'the marks at `headSha`, or null when the provider keeps no viewed marks.',
         throws: ['`forgePanel/not-bound` unless the URL is a visible binding of the Session that a provider serves; `forgePanel/stale-head` when the head moved past `headSha`, which is then polled again; `forgePanel/viewed-failed` when the host does not provide the marks otherwise.'],
@@ -2402,46 +2514,23 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['`forgePanel/not-bound` unless the URL is a visible binding of the Session that a provider serves; `forgePanel/stale-head` when the head moved past `headSha`; `forgePanel/action-failed` with the host\'s reason when the host refuses, cannot be reached, or updates no branches; `forgePanel/action-unknown` when the host did not confirm whether it started the update.'],
       },
       {
-        signature: '@Remote async requestWorktree(session: Session, from: string | null, name: string | null, signal: AbortSignal): Promise<void>',
-        description: 'Ask for a new worktree before the Session\'s first turn, replacing an open request and forgetting a failed attempt. While the next message waits in the inbox, or else at the first step proposal, the panel creates the branch `name`, or a generated branch per attempt when it is null, from `from`, or from HEAD of the current checkout when it is null, and enters its checkout; a remote-tracking `from` is fetched first. A message that already waits after a failed or stopped attempt keeps waiting for ForgePanelController.retryWorktree.',
-        parameters: [{ name: 'session', description: 'Session without a started turn.' }, { name: 'from', description: 'full name of a local or remote-tracking base branch, or null for HEAD.' }, { name: 'name', description: 'new branch name, or null to generate one per attempt.' }, { name: 'signal', description: 'request cancellation.' }],
-        throws: ['`forgePanel/invalid-branch` when `from` is empty; `forgePanel/invalid-name` when `name` breaks a branch-name rule; `forgePanel/branch-exists` when the checkout has a local branch named `name`; `forgePanel/not-a-checkout` when a name is checked outside a checkout; `forgePanel/worktrees-unavailable` without a worktree service; `forgePanel/session-started` after a turn started or the worktree was created; `forgePanel/session-busy` while the worktree is being created.'],
-      },
-      {
-        signature: '@Remote async cancelWorktree(session: Session, signal: AbortSignal): Promise<void>',
-        description: 'Withdraw the open worktree request of a Session with its failed attempt, which lets a waiting message go on in the current checkout; without a request the Session is unchanged. Withdrawing needs no worktree service.',
-        parameters: [{ name: 'session', description: 'Session without a started turn.' }, { name: 'signal', description: 'request cancellation.' }],
-        throws: ['`forgePanel/session-started` after a turn started or the worktree was created; `forgePanel/session-busy` while the worktree is being created.'],
-      },
-      {
-        signature: '@Remote async stopCreation(session: Session, signal: AbortSignal): Promise<void>',
-        description: 'Stop the creation a message of the Session waits for; the message keeps waiting with the request still open. Without such a creation the Session is unchanged.',
-        parameters: [{ name: 'session', description: 'Session whose creation stops.' }, { name: 'signal', description: 'request cancellation.' }],
-      },
-      {
-        signature: '@Remote async retryWorktree(session: Session, fetch: boolean, signal: AbortSignal): Promise<void>',
-        description: 'Make another attempt, on the requested branch name or a new generated one, at the worktree a message of the Session waits for after a failed or stopped attempt.',
-        parameters: [{ name: 'session', description: 'Session whose message waits.' }, { name: 'fetch', description: 'false skips fetching a remote-tracking base branch for this attempt, which then starts from the commit last fetched.' }, { name: 'signal', description: 'request cancellation.' }],
-        throws: ['`forgePanel/not-waiting` when no message waits or an attempt is running.'],
-      },
-      {
         signature: '@Remote async restoreWorktree(session: Session, signal: AbortSignal): Promise<void>',
-        description: 'Check out the created worktree of a Session again at its recorded directory when that directory is gone: its branch when the branch still exists, otherwise a new branch of the same name at the base commit. Changes that were never committed are not recovered. Runs as Agent maintenance, inside the wait of a message that waits for the restoration, which then goes on; without a missing directory the Session is unchanged.',
+        description: 'Check out the worktree a Session started in again at its recorded directory when that directory is gone, as `ctx.worktrees.restoreMissing` does: inside the wait of a message that waits for the restoration, which then goes on, else as Agent maintenance. A followed panel inspects the checkout again once the worktree service announces it.',
         parameters: [{ name: 'session', description: 'Session whose worktree directory is gone.' }, { name: 'signal', description: 'request cancellation, which aborts the restoration.' }],
         throws: ['`forgePanel/no-worktree` without a created worktree; `forgePanel/worktrees-unavailable` without a worktree service; `forgePanel/session-busy` while the Session\'s Agent is not loaded or has other work; `forgePanel/restore-failed` when Git fails.'],
       },
       {
-        signature: '@Remote async continueInProject(session: Session, signal: AbortSignal): Promise<void>',
-        description: 'Move a Session from its created worktree to the source checkout the worktree came from; the Session no longer works in the worktree. Runs as Agent maintenance, inside the wait of a message that waits for the removed worktree, which then goes on.',
-        parameters: [{ name: 'session', description: 'Session with a created worktree.' }, { name: 'signal', description: 'request cancellation.' }],
-        throws: ['`forgePanel/no-worktree` without a created worktree; `forgePanel/session-busy` while the Session\'s Agent is not loaded or has other work; the working-directory service\'s error when the source checkout no longer exists.'],
+        signature: '@Remote async requestWorktree(session: Session, signal: AbortSignal): Promise<void>',
+        description: 'Ask that a Session start in a new worktree from HEAD of its current checkout on a generated branch, as `ctx.worktrees.request` does. The review page asks before a prompt that runs the change request\'s code.',
+        parameters: [{ name: 'session', description: 'Session without a started turn.' }, { name: 'signal', description: 'request cancellation.' }],
+        throws: ['`forgePanel/worktrees-unavailable` without a worktree service; `forgePanel/session-started` after a turn started or the worktree was created; `forgePanel/session-busy` while the worktree is being created.'],
       },
     ],
   },
   {
     key: 'forgeSession',
     summary: 'Session-scoped change request bindings.',
-    description: 'Session-scoped change request bindings. The `forgeChangeRequests` projection derives them from the results of the creation and reference commands that forge providers register through `registerCommands`, from `git push` results, including those of shell calls inside PTC programs, and from `plugin:forge-session/binding` records. After each push result, and when a caller reports the branch a Session works on, the service looks up open change requests whose head is that branch and records the unbound ones as discovered. Watching a Session polls its visible change requests through `ctx.forge`.',
+    description: 'Session-scoped change request bindings. The `forgeChangeRequests` projection derives them from the results of the creation and reference commands that forge providers register through `registerCommands`, from `git push` results, including those of shell calls inside PTC programs, and from `plugin:forge-session/binding` records. After each push result, and when a caller reports the branch a Session works on, the service looks up open change requests whose head is that branch and records the unbound ones as discovered. Watching a Session polls its visible change requests through `ctx.forge.status`.',
     methods: [
       {
         signature: 'registerCommands(rule: ForgeCommandRule): () => void',
@@ -2475,7 +2564,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'watch(session: Session, listener: SessionChangeRequestsListener, options: ChangeRequestWatchOptions = {}): () => void',
-        description: 'Watch a Session\'s visible change requests as an effect on the calling fiber. Every visible change request that a provider recognizes is polled for its snapshot through `ctx.forge` while the Session has a watcher. Listeners receive the complete list after each later binding or provider change, or polling result; read the current list with changeRequests. Listeners must not throw; a thrown error is logged and skipped.',
+        description: 'Watch a Session\'s visible change requests as an effect on the calling fiber. Every visible change request that a provider recognizes is polled for its snapshot through `ctx.forge.status` while the Session has a watcher. Listeners receive the complete list after each later binding or provider change, or polling result; read the current list with changeRequests. Listeners must not throw; a thrown error is logged and skipped.',
         parameters: [{ name: 'session', description: 'Session to watch.' }, { name: 'listener', description: 'receives the complete visible list.' }, { name: 'options', description: 'when the Session\'s first watcher needs a status newer than the latest one; a later watcher\'s options change nothing.' }],
         returns: 'the disposer that stops this watch.',
       },
@@ -3130,6 +3219,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'projection at settlement or timeout.',
       },
       {
+        signature: 'abstract detach(id: JobId, caller?: SessionId): void',
+        description: 'Promote an attached foreground job into the background roster and announce `detached`. No-op when the job is already detached. Throws for an unknown or foreign job.',
+        parameters: [{ name: 'id', description: 'job to detach.' }, { name: 'caller', description: 'detaching session checked against the owner.' }],
+      },
+      {
         signature: 'abstract remove(id: JobId, caller?: SessionId): void',
         description: 'Drop one settled job\'s record from the visible set and announce `removed`. For a caller that collected the terminal state through its own wait and never handed the id to the model, such as a shell tool\'s foreground call. Throws for a job that is still live, unknown, or foreign.',
         parameters: [{ name: 'id', description: 'settled job to drop.' }, { name: 'caller', description: 'removing session checked against the owner.' }],
@@ -3542,7 +3636,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote catalog(): Promise<ModelCatalog>',
         description: 'Describe every currently routable model for Host-generation selectors.',
         parameters: [],
-        returns: 'provider-grouped models, the deployment default, and isolated provider failures.',
+        returns: 'the deployment default, routable provider IDs, models and failures by provider, and active auxiliary tasks when the auxiliary model service is available.',
       },
     ],
   },
@@ -3606,7 +3700,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote async render( workspaceFileScope: WorkspaceFileScope, path: string, priority: OfficeKitPriority, signal: AbortSignal, ): Promise<RenderedDocumentBytes>',
         description: 'Read and convert one Office file using the Session\'s ordinary filesystem authorization.',
-        parameters: [{ name: 'workspaceFileScope', description: 'Session header lookup shared with workspaceFiles.' }, { name: 'path', description: 'absolute or workspace-relative Office path.' }, { name: 'priority', description: 'foreground preview or speculative background work.' }, { name: 'signal', description: 'Remote cancellation; disposal also cancels outstanding reads and conversions.' }],
+        parameters: [{ name: 'workspaceFileScope', description: 'Session header lookup shared with workspaceFiles.' }, { name: 'path', description: 'absolute Office path.' }, { name: 'priority', description: 'foreground preview or speculative background work.' }, { name: 'signal', description: 'Remote cancellation; disposal also cancels outstanding reads and conversions.' }],
         returns: 'complete PDF bytes with original source identity and missing font families.',
       },
       {
@@ -4179,7 +4273,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'sandboxPolicy',
     summary: 'The sandbox-policy service (`ctx.sandboxPolicy`).',
-    description: 'The sandbox-policy service (`ctx.sandboxPolicy`). Owns the deployment default mode, fallback workspace root, session-scoped directory grants, and request-time policy section. Tool layers call resolve for each execution so a session\'s mode and current workspace root travel together to every enforcing capability.',
+    description: 'The sandbox-policy service (`ctx.sandboxPolicy`). Owns the deployment default mode, fallback workspace root, session-scoped directory grants, transient execution-scoped escalation overrides (`registerExecutionMode`), and request-time policy section. Tool layers call resolve for each execution so a session\'s mode, any active parent execution escalation, and current workspace root travel together to every enforcing capability.',
     methods: [
       {
         signature: 'readonly defaultMode: SandboxMode',
@@ -4197,9 +4291,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'registerExecutionMode(token: symbol, mode: SandboxMode): () => void',
+        description: 'Scope an approved sandbox escalation to one enclosing execution token so nested tool calls inherit it without re-prompting.',
+        parameters: [{ name: 'token', description: 'enclosing execution identity.' }, { name: 'mode', description: 'approved sandbox mode for the duration of that execution.' }],
+        returns: 'disposer that clears the scoped override when the execution settles.',
+      },
+      {
         signature: 'resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy',
-        description: 'Resolve the complete policy for one capability call. An approved explicit mode outranks the session\'s last `sandbox/mode` event, which outranks the deployment default. A session\'s working directory is its workspace-write boundary, so a Host move of the Session moves the boundary; the configured root is the fallback for agentless calls and, without the working-directory service, sessions without a header directory. Configured extra roots and this Session\'s active registrations are snapshotted together; existing operations and processes keep their policy.',
-        parameters: [{ name: 'request', description: 'optional session and approved mode override.' }],
+        description: 'Resolve the complete policy for one capability call. Precedence from highest to lowest: an approved explicit `mode`, an enclosing `parent` execution token\'s registered escalation, the session\'s last `sandbox/mode` event, and the deployment default. A session\'s working directory is its workspace-write boundary, so a Host move of the Session moves the boundary; the configured root is the fallback for agentless calls and, without the working-directory service, sessions without a header directory. Configured extra roots and this Session\'s active registrations are snapshotted together; existing operations and processes keep their policy.',
+        parameters: [{ name: 'request', description: 'optional session, approved mode override, and enclosing execution token.' }],
         returns: 'the fully resolved per-call mode and absolute workspace root.',
         throws: ['`SandboxInvalidRootError` (`SANDBOX_INVALID_ROOT`) when the session\'s directory is relative or contains a NUL byte.'],
       },
@@ -4346,10 +4446,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'visible Session summaries ordered by activity.',
       },
       {
-        signature: '@Remote(\'search\') async search(request: SessionSearchRequest, signal: AbortSignal): Promise<SessionSearchValue>',
-        description: 'Search visible Session content without resuming an Agent. A non-owner receives only the hits whose Session `allows()` admits; `hasMore` describes the bounded result before that filtering.',
-        parameters: [{ name: 'request', description: 'literal message-content query.' }, { name: 'signal', description: 'cancellation for list and search reads.' }],
-        returns: 'authorized bounded Session search results.',
+        signature: '@Remote({ mode: \'stream\' }) async *searchStream(request: SessionSearchStreamRequest, signal: AbortSignal): AsyncIterable<SessionSearchFrame>',
+        description: 'Stream ranked Session search hits as the index finds them, without resuming an Agent. A non-owner receives only the hits whose Session `allows()` admits; `hasMore` describes the bounded result before that filtering.',
+        parameters: [{ name: 'request', description: 'search text, archived-Session choice, and follow-up `expanded`, `seen`, and `continuation` options.' }, { name: 'signal', description: 'cancellation owned by the Remote stream carrier.' }],
+        returns: 'authorized `matches` batches followed by one `done` frame.',
       },
       {
         signature: '@Remote(\'create\') create(request: SessionCreateRequest): Promise<SessionCreateValue>',
@@ -4399,6 +4499,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Mutate one still-pending queue occurrence, resuming a cold Agent first.',
         parameters: [{ name: 'request', description: 'Session, queue item, and requested mutation.' }],
         returns: 'acknowledgement that the queue mutation was applied.',
+      },
+      {
+        signature: '@Remote(\'resumeQueue\') resumeQueue(request: SessionResumeQueueRequest): Promise<SessionResumeQueueValue>',
+        description: 'Wake an idle Agent to consume its already-pending inbox in original order, resuming a cold Agent first.',
+        parameters: [{ name: 'request', description: 'target Session.' }],
+        returns: 'acknowledgement that queue resumption was admitted.',
       },
       {
         signature: '@Remote(\'cancel\') cancel(request: SessionCancelRequest): SessionCancelValue',
@@ -4494,7 +4600,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'create(header: SessionHeader, options?: SessionDataCreateOptions): Promise<SessionData>',
-        description: 'Validate a new Session\'s header and seed and create its storage.',
+        description: 'Validate a new Session\'s header and seed and create its storage. Cancellation rejects with the signal\'s reason without waiting for storage. The service closes any late writer. Its ID may remain occupied until then.',
         parameters: [{ name: 'header', description: 'complete new header supplied by the caller.' }, { name: 'options', description: 'seed, inherited cut, fork parent, and cancellation.' }],
         returns: 'writable data owned by the caller, not yet used to construct a Session.',
         throws: ['`HarnessError` with code {@link SESSION_DATA_SERVICE_UNAVAILABLE} once this service instance expired, before any storage access; when validation or storage creation fails, nothing is left open.'],
@@ -4559,6 +4665,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'readonly persistenceId: SessionPersistenceId | undefined',
+        description: 'Stable, provider-qualified identity of the logical store when known; equal values allow sharing derived caches.',
+        parameters: [],
+      },
+      {
+        signature: 'drainFlushed(): void',
+        description: 'Immediately emit any coalesced `session-persistence/flush` notifications with per-listener containment and clear the pending window timer. A derived index calls it before it trusts its view of the store.',
+        parameters: [],
+      },
+      {
         signature: 'abstract create(header: SessionHeader, options?: SessionPersistenceCreateOptions): Promise<SessionHandle>',
         description: 'Create a new stored session and take its write ownership. With `parentSource`, store the complete fork history before resolving: the parent\'s first `endSeq` stored events, shared or copied, then the continuation. A failed creation releases acquired write ownership; a failure before commit stores no child, while already committed history remains stored.',
         parameters: [{ name: 'header', description: 'the immutable header (id, version, cwd, lineage) to store.' }, { name: 'options', description: 'cancellation, inherited-prefix count, and optional fork source.' }],
@@ -4581,7 +4697,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract stat(id: SessionId, options?: SessionPersistenceStatOptions): Promise<SessionPersistenceSnapshot | undefined>',
-        description: 'Observe one stored session without reading its event log or taking ownership.\n\nThe snapshot\'s `revision` is an opaque change token comparable only against revisions from the same service instance and session id: equal revisions may be treated as an unchanged log; unequal revisions promise nothing. Write-ownership churn does not change a revision. It exists for derived read-model caches keyed off `stat`/`list`; it plays no part in open, read, or resume.',
+        description: 'Observe one stored session without reading its event log or taking ownership.\n\nThe snapshot\'s `revision` is an opaque change token for one session id: equal revisions may be treated as an unchanged log; unequal revisions promise nothing. Revisions compare across service instances and process restarts of the store that SessionPersistence.persistenceId names; a backend without a `persistenceId` compares them only within one service instance. Replacing the store\'s files, such as restoring a backup, can repeat an earlier revision for a different log. Write-ownership churn does not change a revision. It exists for derived read-model caches keyed off `stat`/`list`; it plays no part in open, read, or resume.',
         parameters: [{ name: 'id', description: 'the stored session to observe.' }, { name: 'options', description: 'optional cancellation.' }],
         returns: 'the snapshot, or `undefined` when the session does not exist.',
       },
@@ -4590,6 +4706,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'List every stored session visible to this process, in no promised order.',
         parameters: [{ name: 'options', description: 'optional cancellation.' }],
         returns: 'one snapshot per stored session.',
+      },
+      {
+        signature: 'abstract capabilities(): SessionPersistenceCapabilities',
+        description: 'Report the optional operations this backend supports.',
+        parameters: [],
+        returns: 'the backend\'s fixed capability set.',
+      },
+      {
+        signature: 'abstract reserveDeletion( id: SessionId, options?: SessionPersistenceReserveDeletionOptions, ): Promise<SessionDeletionReservation>',
+        description: 'Take and keep the session\'s cross-process write lock for deletion, without waiting. A session that does not exist still yields a reservation, which holds only this process\'s write claim.',
+        parameters: [{ name: 'id', description: 'the session to reserve.' }, { name: 'options', description: 'optional cancellation.' }],
+        returns: 'the held reservation; the caller must delete or release it.',
+        throws: ['{SessionAlreadyOwnedError} when this process has an active writer for the session or another process holds its write lock.', '{HarnessError} with `SESSION_DELETE_UNSUPPORTED` when {@link capabilities} reports `delete: false`.'],
       },
     ],
   },
@@ -4711,7 +4840,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async filterSessions( filters: readonly SessionResultFilter[], signal?: AbortSignal, ): Promise<SessionRecord[]>',
-        description: 'Filter the complete logical corpus with provider-independent predicates.',
+        description: 'Filter the logical corpus, reading only the specified session headers when an ID filter is present.',
         parameters: [{ name: 'filters', description: 'ANDed session metadata and availability clauses.' }, { name: 'signal', description: 'optional cancellation for persistence listing.' }],
         returns: 'matching cloned records in deterministic newest-first order.',
       },
@@ -4854,6 +4983,37 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'data', description: 'writable data; the caller still owns it when this throws.' }, { name: 'options', description: '.mode - `create` for new data, `restore` for opened stored data.' }],
         returns: 'the store-owned session, not yet entered and read-only until announced.',
         throws: ['if a session with the data\'s id already exists or surface replay fails.'],
+      },
+    ],
+  },
+  {
+    key: 'sessionSearch',
+    summary: 'Abstract standalone session full-text search service (`ctx.sessionSearch`).',
+    description: 'Abstract standalone session full-text search service (`ctx.sessionSearch`).\n\nConcrete providers implement capabilities, stream, and searchSession; search collects stream frames into one bounded result for unary callers such as model tools.',
+    methods: [
+      {
+        signature: 'abstract capabilities(): SessionSearchCapabilities',
+        description: 'Report whether full-text search is enabled, which semantic fields are indexed, and the largest accepted `limit`.',
+        parameters: [],
+        returns: 'current provider capabilities.',
+      },
+      {
+        signature: 'abstract stream( query: SessionSearchQuery, options?: SessionSearchOptions, ): AsyncIterable<SessionSearchStreamFrame>',
+        description: 'Stream ranked cross-session or workspace-scoped search hits in bounded batches, ending with one `done` frame.',
+        parameters: [{ name: 'query', description: 'search text, scope, field selection, session filters, and result limit.' }, { name: 'options', description: 'cancellation signal, content-excerpt preference, and continuation flag.' }],
+        returns: 'ordered stream of `matches` batches followed by one terminal `done` frame.',
+      },
+      {
+        signature: 'async search( query: SessionSearchQuery, options?: SessionSearchOptions, ): Promise<SessionSearchResult>',
+        description: 'Collect the streamed cross-session or workspace-scoped hits into one bounded result, in arrival order, and stop reading the stream at its first `done` frame.',
+        parameters: [{ name: 'query', description: 'search text, scope, field selection, session filters, and result limit.' }, { name: 'options', description: 'cancellation signal, content-excerpt preference, and continuation flag, passed to {@link stream}.' }],
+        returns: 'collected session hits with the `hasMore` and `complete` indicators.',
+      },
+      {
+        signature: 'abstract searchSession( query: SessionSearchWithinQuery, options?: Pick<SessionSearchOptions, \'signal\'>, ): Promise<SessionSearchWithinResult>',
+        description: 'Search semantic fields within one session and return ranked highlighted matches.',
+        parameters: [{ name: 'query', description: 'target session identity, search text, field selection, and bounds.' }, { name: 'options', description: 'cancellation signal.' }],
+        returns: 'target session metadata and ranked field matches.',
       },
     ],
   },
@@ -5131,19 +5291,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'async list(options: SkillViewOptions = {}): Promise<SkillSummary[]>',
         description: 'List invocation-neutral skill summaries for a workspace. Consumers apply model or user invocation policy at their operational boundary. Lookup options and provider candidates are readonly same-process values borrowed throughout discovery.',
-        parameters: [{ name: 'options', description: 'view options; `scope` selects the viewing agent\'s layers, `cwd` and `host` select project roots, and `signal` cancels discovery. A lookup that names a `host` is never served from or stored in the catalog cache.' }],
+        parameters: [{ name: 'options', description: 'view options; `scope` selects the viewing agent\'s layers, `cwd` and `host` select project roots, `hostIsOnlyMachine` says that `host` is the Agent\'s only machine, and `signal` cancels discovery. A lookup that names a `host` is never served from or stored in the catalog cache.' }],
         returns: 'all sorted winning summaries.',
       },
       {
         signature: 'async snapshot(options: SkillViewOptions = {}): Promise<SkillCatalogSnapshot>',
         description: 'Observe the current invocation-neutral catalog and whether discovery completed within a stable revision. Incomplete observations are never cached, allowing consumers to retain last-good state and retry on their next request boundary.',
-        parameters: [{ name: 'options', description: 'view options; `scope` selects the viewing agent\'s layers, `cwd` and `host` select project roots, and `signal` cancels discovery. A lookup that names a `host` is never served from or stored in the catalog cache.' }],
+        parameters: [{ name: 'options', description: 'view options; `scope` selects the viewing agent\'s layers, `cwd` and `host` select project roots, `hostIsOnlyMachine` says that `host` is the Agent\'s only machine, and `signal` cancels discovery. A lookup that names a `host` is never served from or stored in the catalog cache.' }],
         returns: 'sorted summaries plus discovery-completeness state.',
       },
       {
         signature: 'async get(name: string, options: SkillViewOptions = {}): Promise<SkillDefinition | undefined>',
         description: 'Load and validate the winning candidate, passing its opaque discovery locator back to the provider. Cancellation is rechecked after selection, including cache hits, and raced against loading so an uncooperative provider cannot hang the caller.',
-        parameters: [{ name: 'name', description: 'kebab-case skill name.' }, { name: 'options', description: 'view options; `scope` selects the viewing agent\'s layers, `cwd` and `host` select workspace-sensitive skills, and `signal` cancels work.' }],
+        parameters: [{ name: 'name', description: 'kebab-case skill name.' }, { name: 'options', description: 'view options; `scope` selects the viewing agent\'s layers, `cwd` and `host` select workspace-sensitive skills, `hostIsOnlyMachine` says that `host` is the Agent\'s only machine, and `signal` cancels work.' }],
         returns: 'the full skill, including body content, or `undefined`.',
       },
     ],
@@ -5288,6 +5448,43 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'dispose(): Promise<void>',
         description: 'Tear down the helper\'s remote managed ranges before releasing the SSH master when reachable.',
+        parameters: [],
+      },
+    ],
+  },
+  {
+    key: 'std:timer',
+    summary: 'Disposable timer helpers mixed into Cordis contexts.',
+    description: 'Disposable timer helpers mixed into Cordis contexts.',
+    methods: [
+      {
+        signature: 'timeout(callback: () => void, delay: number): () => void',
+        description: 'Run a callback once and return its disposer.',
+        parameters: [],
+      },
+      {
+        signature: 'timeout(delay: number): Promise<void>',
+        description: 'Resolve after a delay; disposal rejects the pending promise.',
+        parameters: [],
+      },
+      {
+        signature: 'interval(callback: () => void, delay: number): () => void',
+        description: 'Run a callback repeatedly and return its disposer.',
+        parameters: [],
+      },
+      {
+        signature: 'interval<R = any>(delay: number): AsyncIterableIterator<void, R, void>',
+        description: 'Return an async iterator of timer ticks.',
+        parameters: [],
+      },
+      {
+        signature: 'throttle<F extends (...args: any[]) => any>(callback: F, delay: number, noTrailing?: boolean): ((...args: Parameters<F>) => void) & { dispose: () => void }',
+        description: 'Return a throttled function whose timer is disposed with the current fiber.',
+        parameters: [],
+      },
+      {
+        signature: 'debounce<F extends (...args: any[]) => any>(callback: F, delay: number): ((...args: Parameters<F>) => void) & { dispose: () => void }',
+        description: 'Return a debounced function whose timer is disposed with the current fiber.',
         parameters: [],
       },
     ],
@@ -5771,43 +5968,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'timer',
-    summary: 'Disposable timer helpers mixed into Cordis contexts.',
-    description: 'Disposable timer helpers mixed into Cordis contexts.',
-    methods: [
-      {
-        signature: 'timeout(callback: () => void, delay: number): () => void',
-        description: 'Run a callback once and return its disposer.',
-        parameters: [],
-      },
-      {
-        signature: 'timeout(delay: number): Promise<void>',
-        description: 'Resolve after a delay; disposal rejects the pending promise.',
-        parameters: [],
-      },
-      {
-        signature: 'interval(callback: () => void, delay: number): () => void',
-        description: 'Run a callback repeatedly and return its disposer.',
-        parameters: [],
-      },
-      {
-        signature: 'interval<R = any>(delay: number): AsyncIterableIterator<void, R, void>',
-        description: 'Return an async iterator of timer ticks.',
-        parameters: [],
-      },
-      {
-        signature: 'throttle<F extends (...args: any[]) => any>(callback: F, delay: number, noTrailing?: boolean): ((...args: Parameters<F>) => void) & { dispose: () => void }',
-        description: 'Return a throttled function whose timer is disposed with the current fiber.',
-        parameters: [],
-      },
-      {
-        signature: 'debounce<F extends (...args: any[]) => any>(callback: F, delay: number): ((...args: Parameters<F>) => void) & { dispose: () => void }',
-        description: 'Return a debounced function whose timer is disposed with the current fiber.',
-        parameters: [],
-      },
-    ],
-  },
-  {
     key: 'tokenMeter',
     summary: 'Replay owner for one service-wide estimator and isolated per-session folds.',
     description: 'Replay owner for one service-wide estimator and isolated per-session folds.',
@@ -5833,33 +5993,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'toolExecHosts',
-    summary: 'Reads and records the host a Session\'s tool calls run on, and reports whether the model can switch hosts.',
-    description: 'Reads and records the host a Session\'s tool calls run on, and reports whether the model can switch hosts.',
-    methods: [
-      {
-        signature: 'hosts(): readonly ToolExecHost[]',
-        description: 'List the hosts a Session\'s tool calls can run on, as configured right now.',
-        parameters: [],
-        returns: 'the local host first, then the registered execution hosts in registration order.',
-        throws: ['ExecHostAliasConflictError when a registered execution host handle equals the local alias.'],
-      },
-      {
-        signature: 'selectionOf(session: Session): ToolExecHostSelection | undefined',
-        description: 'Read the host one Session\'s following tool calls run on.',
-        parameters: [{ name: 'session', description: 'Session whose selection is read.' }],
-        returns: 'the selected host and directory, or undefined while the local host is selected.',
-      },
-      {
-        signature: 'async set(session: Session, target: ToolExecHostSelection | undefined): Promise<ToolExecHostSelection | undefined>',
-        description: 'Record the host one Session\'s following tool calls run on. The switch style reads it for every call prepared afterwards, so a Host plugin can select a host for a new Session; the Session\'s local working directory is kept.',
-        parameters: [{ name: 'session', description: 'Session whose selection changes.' }, { name: 'target', description: 'host and absolute directory in it, or undefined to select the local host.' }],
-        returns: 'the committed selection, or undefined for the local host.',
-        throws: ['WorktreeSessionError when the Session has used the worktree plugin, whose checkouts are local directories.', 'ToolExecHostSelectionError when the host is the local one, the directory is not absolute, or the host reports no such directory.', 'ExecHostAliasConflictError when a registered execution host handle equals the local alias.', 'the caller\'s abort reason.'],
-      },
-    ],
-  },
-  {
     key: 'toolResultPruner',
     summary: 'Deterministic head/middle/tail pruning for current tool-result surface nodes.',
     description: 'Deterministic head/middle/tail pruning for current tool-result surface nodes.',
@@ -5876,10 +6009,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'total Unicode code points across text blocks.',
       },
       {
-        signature: 'pruneContent(blocks: readonly ContentBlock[]): ContentBlock[] | null',
+        signature: 'pruneContent( blocks: readonly ContentBlock[], limits?: { thresholdChars: number; headChars: number; tailChars: number }, ): ContentBlock[] | null',
         description: 'Replace an over-budget text middle while retaining rich-block order. Text slicing is by Unicode code point, not UTF-16 code unit, so a retained boundary cannot split a surrogate pair. Grapheme clusters may still split.',
-        parameters: [{ name: 'blocks', description: 'original tool-result content.' }],
+        parameters: [{ name: 'blocks', description: 'original tool-result content.' }, { name: 'limits', description: 'the three budgets for this call in place of the configured ones; validated like the plugin configuration.' }],
         returns: 'pruned content, or `null` when the text is within budget.',
+        throws: ['when `limits` is not a valid configuration.'],
       },
       {
         signature: 'pruneSession(session: Session): PruneResult',
@@ -5915,6 +6049,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'filter', description: 'inherited-tool mask: `allow` (keep only) and/or `deny` (remove).' }],
         returns: 'the exact disposer that lifts this restriction.',
         throws: ['Error when the context is unscoped, the filter is empty, a name is `run_code`, or an `allow` name is not inherited.'],
+      },
+      {
+        signature: 'getRegistration(name: string, scope?: ScopeKey): ToolDefinition | undefined',
+        description: 'Resolve one visible registration as a scope sees it, without going through the selected root. Nearer contributions shadow farther ones, and a restricted inherited tool reads as absent. A tool that confines another reads the definition it will shadow here: a PTC root binds registrations in programs without offering them as root entries.',
+        parameters: [{ name: 'name', description: 'the registered or included tool name.' }, { name: 'scope', description: 'the viewing Agent or preset; omitted selects the unscoped view.' }],
+        returns: 'the registration the scope resolves, or undefined when none is visible.',
+        throws: ['ToolCompositionError when the deciding scope offers several definitions for the name.'],
       },
       {
         signature: 'get(name: string, scope?: ScopeKey): ToolDefinition | undefined',
@@ -5971,10 +6112,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'One Host service with explicit routing, cancellation and quiescent unload.',
     methods: [
       {
-        signature: 'async availableProviders(signal?: AbortSignal): Promise<readonly TranslationProvider[]>',
-        description: 'Inspect eligible native routes without inference; saved results remain readable for unavailable routes.',
+        signature: 'availableProviders(signal?: AbortSignal): Promise<readonly TranslationProvider[]>',
+        description: 'Inspect mounted translation mechanisms without model discovery or inference.',
         parameters: [{ name: 'signal', description: 'optional caller cancellation, combined with service disposal.' }],
-        returns: 'anonymous choices followed by eligible explicitly selected paid routes.',
+        returns: 'anonymous choices and Selected model when the LLM service is mounted.',
       },
       {
         signature: 'resolve(request: TranslationRequest): TranslationSpec',
@@ -6287,22 +6428,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'workflowEngine',
-    summary: 'Workflow Service Definition contract.',
-    description: 'Workflow Service Definition contract. Invalid requests throw before publication; a live run is holder-owned, its result never rejects, and disposal waits for script and child cleanup. Lifecycle listener failures are contained, and `workflow/end` fires exactly once as the result settles.',
-    methods: [
-      {
-        signature: 'abstract start(request: WorkflowStartRequest): WorkflowRun',
-        description: 'Parse and execute a workflow script.',
-        parameters: [{ name: 'request', description: 'the script, its `args`, the parent agent, and an optional cancel signal.' }],
-        returns: 'the live run; its `result` resolves when the script settles.',
-      },
-    ],
-  },
-  {
     key: 'workingDirectory',
     summary: 'One owner for each Session\'s directory and its model-visible changes.',
-    description: 'One owner for each Session\'s directory and its model-visible changes.\n\nA Session works in one directory. Relative paths resolve from it, and it is the workspace root that the write boundary, file views, and discovery follow. Only Host operations move it, through set or the recovery of ensure. The `working-directory/change` events of a log written while the model could move the directory do not move it.',
+    description: 'One owner for each Session\'s directory and its model-visible changes.\n\nA Session works in one directory. Relative paths resolve from it, and it is the workspace root that the write boundary, file views, and discovery follow. Only Host operations move it, through set or the recovery of ensure. The `working-directory/change` events of a log written while the model could move the directory do not move it. The service also records the execution host a Session\'s tool calls run on, which set and setHost select.',
     methods: [
       {
         signature: 'readonly defaultDirectory: string',
@@ -6325,15 +6453,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'ensure(agent: Agent, signal?: AbortSignal): Promise<string>',
         description: 'Validate the current directory and restore the original project when it disappeared.',
         parameters: [{ name: 'agent', description: 'live or unpublished Agent owning the Session.' }, { name: 'signal', description: 'cancellation for filesystem inspection.' }],
-        returns: 'the existing directory; recovery is committed before fulfillment. A notice failure is warned without reverting the committed state.',
+        returns: 'the existing directory; a recovery is committed before fulfillment in one event, which keeps the execution host the Session selected. A recovery on an execution host queues no notice, because the notice would report local directories the Session\'s tool calls do not use. A notice failure is warned without reverting the committed state.',
         throws: ['{@link WorkingDirectoryError} `WORKING_DIRECTORY_UNAVAILABLE` when the original project is also unavailable or the service is disposed, or the rejection of a `working-directory/access` listener.'],
       },
       {
-        signature: 'set(agent: Agent, path: string, signal?: AbortSignal): Promise<string>',
+        signature: 'set(agent: Agent, path: string, signal?: AbortSignal, host?: WorkingDirectoryHost | null): Promise<string>',
         description: 'Move one Session\'s directory to `path`. Existing processes keep their directories. Callers are Host operations that chose the directory; a model-supplied path would move the workspace-write boundary with it.',
-        parameters: [{ name: 'agent', description: 'live or unpublished Agent owning the Session.' }, { name: 'path', description: 'absolute path or a path relative to its current directory.' }, { name: 'signal', description: 'cancellation before the durable change.' }],
-        returns: 'the canonical absolute directory, committed before fulfillment. A notice failure logs a warning and leaves the committed directory available to subsequent requests.',
+        parameters: [{ name: 'agent', description: 'live or unpublished Agent owning the Session.' }, { name: 'path', description: 'absolute path or a path relative to its current directory.' }, { name: 'signal', description: 'cancellation before the durable change.' }, { name: 'host', description: 'execution host the Session\'s following tool calls target, recorded as given in the same `workspace-root/change` as the directory; `null` selects the local host. When omitted, a move selects the local host and a request for the current directory keeps the selection. The service checks neither that the host is registered nor that the Session may use it; the caller decides both. The value applies when the call commits, in call order with the Session\'s other {@link set}, {@link setHost}, and {@link ensure} calls.' }],
+        returns: 'the canonical absolute directory, committed before fulfillment. A request that changes neither the directory nor the selection records nothing. One that changes only the selection queues no notice, and neither does a move whose commit leaves the Session\'s tool calls on an execution host. A notice failure logs a warning and leaves the committed directory available to subsequent requests.',
         throws: ['{@link WorkingDirectoryError} `WORKING_DIRECTORY_INVALID` for an empty path and `WORKING_DIRECTORY_NOT_FOUND` when the path is not an existing directory, or the rejection of a `working-directory/access` listener.'],
+      },
+      {
+        signature: 'async setHost(agent: Agent, host: WorkingDirectoryHost | null, signal?: AbortSignal): Promise<void>',
+        description: 'Select the machine that one Session\'s following tool calls run on, and keep its directory. The call is ordered with set and ensure of the same Session, reads no file, and queues no notice. It fulfills once the selection is committed in a `workspace-root/change` that carries the Session\'s directory as recorded; a selection equal to the recorded one records nothing. The call must not be made from a `working-directory/access` listener of the same Session, where it would wait for the access it runs in.',
+        parameters: [{ name: 'agent', description: 'live or unpublished Agent owning the Session.' }, { name: 'host', description: 'execution host the Session\'s following tool calls target, or `null` for the local host. It is recorded as given: the service checks neither that the host is registered nor that the Session may use it, so the caller decides both.' }, { name: 'signal', description: 'cancellation before the durable change.' }],
+        throws: ['the rejection of a `working-directory/access` listener; the reason of `signal` when it aborts before the change; {@link WorkingDirectoryError} `WORKING_DIRECTORY_UNAVAILABLE` when the service is disposed; or the inactive-context error of an Agent that was disposed.'],
       },
     ],
   },
@@ -6376,9 +6510,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'rename\') rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>',
-        description: 'Rename one Workspace to a unique non-blank title.',
+        description: 'Rename one Workspace to a non-blank title, which other Workspaces may also hold.',
         parameters: [{ name: 'request', description: 'Workspace identity and proposed title.' }],
         returns: 'the updated Workspace projection.',
+      },
+      {
+        signature: '@Remote(\'updateEnvironment\') updateEnvironment(request: EnvironmentUpdateRequest): Promise<EnvironmentValue>',
+        description: 'Replace the resources of one saved environment with a complete list, the main directory first. Each resource names its `kind`; a directory is the only kind. An unknown environment is refused as `workspace/environment-not-found`, and a list that is empty, repeats a directory, or names a new entry that is not an existing directory as `workspace/environment-resources-invalid`.',
+        parameters: [{ name: 'request', description: 'environment identity and the complete new resource list.' }],
+        returns: 'the stored environment after the change.',
+      },
+      {
+        signature: '@Remote(\'checkResources\') checkResources(request: EnvironmentResourcesCheckRequest): Promise<EnvironmentResourcesCheckValue>',
+        description: 'Report which of the given resources are unavailable on this Host now: a directory whose path does not resolve to an existing directory, by the rule a write applies to a new entry. The list need not be stored, so a caller can ask about the list a refused write named. The request names no Workspace, so the Host decides access on the `global` resource. The Host watches no directory: the answer describes the moment of the call.',
+        parameters: [{ name: 'request', description: 'resources to check.' }],
+        returns: 'the unavailable ones, in the given order.',
       },
       {
         signature: '@Remote(\'delete\') delete(request: WorkspaceDeleteRequest): Promise<WorkspaceDeleteValue>',
@@ -6430,7 +6576,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<WorkspaceFollowFrame>',
-        description: 'Stream a complete Workspace baseline followed by ordered increments. A non-owner receives only the Workspaces and Sessions `allows()` admits. When a delivered Workspace is no longer admitted at its next change or the next order change, the stream sends a `replace` frame with the complete filtered state instead of a `remove`, because a Client never resurrects a removed Workspace; a `remove` frame reports a deletion and reaches only a Client that received that Workspace.',
+        description: 'Stream a complete Workspace baseline followed by ordered increments. A non-owner receives only the Workspaces and Sessions `allows()` admits. When a delivered Workspace is no longer admitted at its next change, the next change of its default environment, or the next order change, the stream sends a `replace` frame with the complete filtered state instead of a `remove`, because a Client never resurrects a removed Workspace; a `remove` frame reports a deletion and reaches only a Client that received that Workspace. A caller receives the default environments of the Workspaces delivered to it, in the baseline and in `replace` values, and an `environment` frame only for those it may still follow, so an environment changed after its Workspace was withdrawn from the caller is not sent; the owner is delivered every Workspace. The default environment of a Workspace this generation delivers for the first time precedes that Workspace\'s `upsert`, as stored when the Workspace change was committed. An `environmentRemoved` frame carries the id alone and reaches every caller, also one that never received the environment.',
         parameters: [{ name: 'signal', description: 'generation cancellation.' }],
         returns: 'baseline followed by ordered Workspace increments.',
       },
@@ -6438,70 +6584,74 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'workspaceFiles',
-    summary: 'Host Remote file reads and workspace directory observations over the composed filesystem.',
-    description: 'Host Remote file reads and workspace directory observations over the composed filesystem.',
+    summary: 'Host Remote file reads and workspace directory observations over local or remote execution hosts.',
+    description: 'Host Remote file reads and workspace directory observations over local or remote execution hosts.',
     methods: [
       {
         signature: 'scopeOf(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceFileScope | undefined>',
-        description: 'Resolve the scope other Host services use to open the same `session/<id>/<path>` addresses: a live Session\'s sandbox workspace root, else a stored Session\'s cached directory, else its header directory.',
-        parameters: [{ name: 'sessionId', description: 'Session identity received on the wire.' }, { name: 'signal', description: 'cancellation for the persistence read of a stored Session.' }],
-        returns: 'the scope, or undefined when no live or stored Session has that identity.',
+        description: 'Resolve the authorized scope other Host services use to open files of one Session.',
+        parameters: [{ name: 'sessionId', description: 'Session identity.' }, { name: 'signal', description: 'cancellation for cold-Session reads.' }],
+        returns: 'the authorized scope, or undefined when no live or stored Session has that identity.',
       },
       {
-        signature: '@Remote async read( workspaceFileScope: WorkspaceFileScope, path: string, range: WorkspaceFileRange, signal: AbortSignal, ): Promise<WorkspaceFileText>',
-        description: 'Read one page of lines from a UTF-8 file readable by the filesystem backend.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'absolute path or path relative to the workspace root; files outside it are allowed.' }, { name: 'range', description: 'the line window; omitted fields take the page defaults.' }, { name: 'signal', description: 'caller cancellation.' }],
+        signature: '@Remote async read( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, range: WorkspaceFileRange, signal: AbortSignal, ): Promise<WorkspaceFileText>',
+        description: 'Read one page of lines from a UTF-8 file readable by the authorized host\'s filesystem.',
+        parameters: [{ name: 'workspaceFileScope', description: 'authorized Session roots resolved at the lookup gate.' }, { name: 'location', description: 'target host and absolute file path.' }, { name: 'range', description: 'the line window; omitted fields take the page defaults.' }, { name: 'signal', description: 'caller cancellation.' }],
         returns: 'the page, the file\'s version at the stat before it, and whether it reaches the last line.',
       },
       {
-        signature: '@Remote async readBytes( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceByteReadOptions, signal: AbortSignal, ): Promise<WorkspaceFileBytes>',
+        signature: '@Remote async readBytes( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, options: WorkspaceByteReadOptions, signal: AbortSignal, ): Promise<WorkspaceFileBytes>',
         description: 'Read a complete regular file or one byte range without text decoding.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'target path, absolute or workspace-relative; relative to the base file\'s directory when provided.' }, { name: 'options', description: 'optional base file and range; without a range the complete-file cap applies.' }, { name: 'signal', description: 'caller cancellation.' }],
+        parameters: [{ name: 'workspaceFileScope', description: 'authorized Session roots resolved at the lookup gate.' }, { name: 'location', description: 'target host and absolute file path, or path relative to `options.baseFile`\'s directory.' }, { name: 'options', description: 'optional absolute `baseFile` and byte range; without a range the complete-file cap applies.' }, { name: 'signal', description: 'caller cancellation.' }],
         returns: 'native bytes with the file\'s version and size at the preceding stat, byte offset, and EOF marker.',
       },
       {
-        signature: '@Remote async stat(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceFileStat>',
+        signature: '@Remote async stat( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, signal: AbortSignal, ): Promise<WorkspaceFileStat>',
         description: 'Report one regular file\'s identity, version, and size without its content.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'absolute path or path relative to the workspace root; files outside it are allowed.' }, { name: 'signal', description: 'caller cancellation.' }],
+        parameters: [{ name: 'workspaceFileScope', description: 'authorized Session roots resolved at the lookup gate.' }, { name: 'location', description: 'target host and absolute file path.' }, { name: 'signal', description: 'caller cancellation.' }],
         returns: 'the file\'s absolute path, current version, and byte size.',
       },
       {
-        signature: '@Remote async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing>',
-        description: 'List the direct children of one directory of the Session\'s workspace: one that resolves inside the workspace root, or one whose path, as the backend spells it before following links, descends from the root by child names through a link that resolves outside it.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'workspace path, absolute or relative to the workspace root.' }, { name: 'signal', description: 'caller cancellation.' }],
+        signature: '@Remote({ mode: \'stream\' }) async *changes( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, signal: AbortSignal, ): AsyncIterable<WorkspaceFileWatchFrame>',
+        description: 'Watch one file or a directory\'s direct entries on an authorized host. Files use the backend\'s read authority; a directory passes the same workspace containment check as `list`.',
+        parameters: [{ name: 'workspaceFileScope', description: 'authorized Session roots resolved at the lookup gate.' }, { name: 'location', description: 'target host and absolute path; Host metadata determines whether it is a file or directory.' }, { name: 'signal', description: 'generation cancellation.' }],
+        returns: '`ready` once the target watch is active, then current metadata for queued and live invalidations.',
+        throws: ['RemoteError when watching is unavailable, the host is not authorized, the path is not absolute, or a directory neither resolves inside an authorized root nor descends from one.'],
+      },
+      {
+        signature: '@Remote async list( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, signal: AbortSignal, ): Promise<WorkspaceDirectoryListing>',
+        description: 'List the direct children of one directory confined to the Session\'s authorized roots on `location.hostId`: one that resolves inside an authorized root, or one whose path, as the backend spells it before following links, descends from a root by child names through a link that resolves outside it.',
+        parameters: [{ name: 'workspaceFileScope', description: 'authorized Session roots resolved at the lookup gate.' }, { name: 'location', description: 'target host and absolute directory path.' }, { name: 'signal', description: 'caller cancellation.' }],
         returns: 'the directory\'s children in the backend\'s stable name order, bounded by the entry cap.',
       },
       {
-        signature: '@Remote async search( workspaceFileScope: WorkspaceFileScope, request: WorkspaceFileSearchRequest, signal: AbortSignal, ): Promise<WorkspaceFileSearchResult>',
-        description: 'Search files and their inferred ancestor directories with packaged ripgrep. Native ignore rules apply unless disabled; VCS metadata, symlinks and empty directories are absent. Within the bounded set of listed files, matches sort by depth, then workspace-relative path.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'request', description: 'the query, literal exclusions, and hidden/ignore switches.' }, { name: 'signal', description: 'caller cancellation, forwarded to the subprocess; rejection preserves its reason.' }],
+        signature: '@Remote async search( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, request: WorkspaceFileSearchRequest, signal: AbortSignal, ): Promise<WorkspaceFileSearchResult>',
+        description: 'Search files and their inferred ancestor directories inside an authorized directory with ripgrep, locally or on the authorized execution host.',
+        parameters: [{ name: 'workspaceFileScope', description: 'authorized Session roots resolved at the lookup gate.' }, { name: 'location', description: 'target host and absolute directory path confined to an authorized root.' }, { name: 'request', description: 'the query, literal exclusions, and hidden/ignore switches.' }, { name: 'signal', description: 'caller cancellation, forwarded to the subprocess or exec host; rejection preserves its reason.' }],
         returns: 'matches capped by search.maxResults; incomplete marks excess rg files or exit 2.',
-        throws: ['RemoteError `gateway/bad-request`: the query is blank.', 'RemoteError `workspace-file/not-found`: the workspace root does not exist.', 'RemoteError `workspace-file/not-directory`: the workspace root is not a directory.', 'RemoteError `workspace-file/search-failed`: subprocess is missing, rg cannot launch or execute, or the search times out.'],
-      },
-      {
-        signature: '@Remote({ mode: \'stream\' }) changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame>',
-        description: 'Watch one file or a directory\'s direct entries in the Session\'s filesystem. Files use the backend\'s read authority; a directory passes the same workspace check as `list`.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'target path; the Host determines its type and applies the workspace check to a directory.' }, { name: 'signal', description: 'generation cancellation.' }],
-        returns: '`ready` once the target watch is active, then current metadata for queued and live invalidations.',
-        throws: ['RemoteError when watching is unavailable, or a directory neither resolves inside the workspace root nor has a path that descends from it.'],
       },
     ],
   },
   {
     key: 'workspaceRegistry',
     summary: 'Durable workspace registry.',
-    description: 'Durable workspace registry. Startup waits for `sessionPersistence`, builds one canonical-cwd header index, and completes the one-time history bootstrap before the service becomes active. The persistence dependency is mandatory so an unavailable peer can never be mistaken for an empty history and commit the initialized marker.',
+    description: 'Durable workspace registry. Startup waits for `sessionPersistence`, gives every version 2 record a default environment, indexes the stored Session headers, and completes the one-time history bootstrap before the service becomes active. The persistence dependency is mandatory so an unavailable peer can never be mistaken for an empty history and commit the initialized marker.',
     methods: [
       {
+        signature: 'readonly environments: EnvironmentStore',
+        description: 'The environments. Each workspace names exactly one as its default environment and no two workspaces name the same one: the registry creates an environment with its workspace and deletes it with its workspace, so this store only reads one and replaces its resources.',
+        parameters: [],
+      },
+      {
         signature: 'async create(path: string, title?: string): Promise<Workspace>',
-        description: 'Create or reuse a workspace for an existing directory. The fully qualified path is canonicalized through `fs.realpath`; a relative, nonexistent, or non-directory path rejects. Repeated calls for the same canonical path return the existing entity without changing its title. A newly created workspace is prepended to the durable registry order. Different canonical paths may share a display title.',
-        parameters: [{ name: 'path', description: 'Existing directory to own, in a fully qualified path spelling.' }, { name: 'title', description: 'Display title used only when a new record is created.' }],
+        description: 'Create a workspace for an existing directory, or return the first one in registry order whose default environment has that directory as its main directory. The fully qualified path is canonicalized through `fs.realpath`; a relative, nonexistent, or non-directory path rejects. A returned existing workspace keeps its title. A new workspace gets a new environment of its own whose only resource is the directory, and is prepended to the durable registry order.',
+        parameters: [{ name: 'path', description: 'Existing directory new Sessions start in, in a fully qualified path spelling.' }, { name: 'title', description: 'Display title used only when a new record is created.' }],
         returns: 'the existing or newly durable workspace.',
       },
       {
         signature: 'initializeDefault(resolveDirectory: () => Promise<string>): Promise<Workspace | undefined>',
         description: 'Initialize the default Workspace only while both the registry and Session history are empty. Repeated requests reuse its durable identity; deleting that registration permanently disables automatic creation.',
-        parameters: [{ name: 'resolveDirectory', description: 'resolve the absolute directory; called only for eligible creation, inside the registry mutation queue. Missing directories are created recursively before registration, and the initial title is the requested directory\'s own final segment — not the canonical one, so a symlink at that path does not retitle the Workspace after its target. After resolution, caller cancellation does not roll back creation or registration.' }],
+        parameters: [{ name: 'resolveDirectory', description: 'resolve the absolute directory; called only for eligible creation, inside the registry mutation queue. Missing directories are created recursively before registration, and the initial title is the requested directory\'s own final segment — not the canonical one, so a symlink at that path does not retitle the Workspace after its target. The directory becomes the only resource of the Workspace\'s default environment. After resolution, caller cancellation does not roll back creation or registration.' }],
         returns: 'the initialized Workspace, or undefined when automatic creation is ineligible.',
       },
       {
@@ -6512,13 +6662,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'list(): Workspace[]',
-        description: 'Synchronous workspace projection in durable registry order. Every entity\'s `sessionIds` getter is already filtered by the startup/live canonical-cwd header index; this method performs no persistence reads.',
+        description: 'Synchronous workspace projection in durable registry order. Every entity\'s `sessionIds` getter is already filtered by the startup/live header index; this method performs no persistence reads.',
         parameters: [],
         returns: 'a fresh ordered array of workspace entities.',
       },
       {
         signature: 'delete(id: WorkspaceId): Promise<boolean>',
-        description: 'Delete one workspace registration while retaining its directory and every session log. The durable order is updated before the table deletion; a failed table write restores the prior order and keeps the entity published. Unknown ids are an idempotent no-op for domain callers.',
+        description: 'Delete one workspace registration and its environment while retaining every directory and every session log. A Session that followed the environment keeps its own directory and the record in its log, and has no other directory from then on. The durable order is updated before the table deletion; a failed table write restores the prior order and keeps the entity published. Unknown ids are an idempotent no-op for domain callers.',
         parameters: [{ name: 'id', description: 'Workspace registration to remove.' }],
         returns: '`true` when a record was deleted, `false` when it was unknown.',
       },
@@ -6559,24 +6709,43 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'resolution after durability.',
       },
       {
+        signature: 'deleteSession(sessionId: SessionId): Promise<readonly SessionId[]>',
+        description: 'Permanently delete one Session together with its subagent and side-conversation descendants, removing their stored history and every registry reference. Deletions run one at a time, outside the queue of other registry writes.\n\nBefore anything is written the root must exist and must not be a subagent whose creator still exists and session persistence must support deletion. The registry dispatches `workspace/session-stop` for the whole set, waits up to `deleteReleaseTimeoutMs`, and then takes each member\'s write lock; a stop that does not finish in time or a member still owned by another process refuses the deletion before any state changes. With every lock held it removes the stored history, descendants first. It then checks which members are gone and removes those from the header index, their Workspace accounts, and the archive and pin sets; members that still exist keep their registry state. `workspace/session-deleted` announces the gone members, which is a subset of the set when some member survives. The registry writes no state while the deletion runs, so admission is not blocked, and a crash mid-deletion is not recovered. The deletion dispatches no `workspace/session-archived` and asks no `workspace/session-activity` provider.',
+        parameters: [{ name: 'sessionId', description: 'The Session to delete.' }],
+        returns: 'the deleted Session ids, root first.',
+        throws: ['{WorkspaceUnknownSessionError} when the root does not exist.', '{WorkspaceSessionDeleteOriginError} when the root is a subagent whose creator still exists.', '{WorkspaceSessionDeleteUnsupportedError} when session persistence cannot delete.', '{WorkspaceSessionReleaseTimeoutError} when releasing the live holders does not finish in time.', '{SessionAlreadyOwnedError} when another process holds a member\'s write lock.', '{WorkspaceSessionDeleteFailedError} when removing stored history or registry references fails.'],
+      },
+      {
         signature: 'async resolveByPath(path: string): Promise<Workspace | undefined>',
-        description: 'Resolve by canonical directory path without creating or mutating a workspace. A missing path rejects during `realpath`; an existing unowned directory returns `undefined`.',
+        description: 'Find the workspace new Sessions in a directory belong to, without creating or mutating anything. A missing path rejects during `realpath`.',
         parameters: [{ name: 'path', description: 'Existing directory path in a fully qualified spelling.' }],
-        returns: 'the workspace owning the canonical path, when one exists.',
+        returns: 'the first workspace in registry order whose default environment has the canonical path as its main directory, or `undefined` when none has.',
+      },
+      {
+        signature: 'async findByMainDirectory(path: string): Promise<readonly Workspace[]>',
+        description: 'Find every workspace that starts in a directory, without creating or mutating anything. Several workspaces may start in one directory, so a caller that needs exactly one decides what several mean. A missing path rejects during `realpath`.',
+        parameters: [{ name: 'path', description: 'Existing directory path in a fully qualified spelling.' }],
+        returns: 'the workspaces, in registry order, whose default environment has the canonical path as its main directory; empty when none has.',
+      },
+      {
+        signature: 'resolveBySession(sessionId: SessionId): Workspace | undefined',
+        description: 'Find the workspace that accounts a Session, without persistence reads.',
+        parameters: [{ name: 'sessionId', description: 'Session id.' }],
+        returns: 'the owning workspace, or `undefined` when no workspace accounts the id.',
       },
     ],
   },
   {
     key: 'worktrees',
     summary: 'Creates retained Git worktrees under the mounted filesystem and sandbox providers, moves Sessions into and out of them, records each creation and entry in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.',
-    description: 'Creates retained Git worktrees under the mounted filesystem and sandbox providers, moves Sessions into and out of them, records each creation and entry in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.',
+    description: 'Creates retained Git worktrees under the mounted filesystem and sandbox providers, moves Sessions into and out of them, records each creation and entry in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived. It also keeps the worktree a Session requests before it starts: the request is a log record, the worktree is created while the Session\'s first message waits or at its first step proposal, and a message waits again while that worktree is gone. A worktree is a directory on this machine, so the service refuses with `WORKTREE_HOST_UNSUPPORTED` a creation or entry while the Session\'s tool calls run on an execution host, and the selection of an execution host while the Session\'s directory is in a worktree its log records.',
     methods: [
       {
         signature: 'async create( agent: Agent, request: CreateWorktreeRequest = {}, signal?: AbortSignal, onPhase?: (phase: CreateWorktreePhase) => void, ): Promise<CreatedWorktree>',
         description: 'Create a fresh branch and checkout at a pinned local revision, then enter it. A request that asks to fetch first fetches its remote-tracking branch, only that branch and without tags, then pins the fetched commit. Existing branches or checkout paths fail. Uncommitted files stay in the source checkout. Checkout disables configured clean, smudge, and process filters without changing Git config. Repository-local replacement refs still apply; baseCommit reports the resolved object name. The new checkout becomes current only after Git setup succeeds. Failures may retain newly allocated Git/filesystem artifacts; no branch or checkout is removed automatically.',
         parameters: [{ name: 'agent', description: 'caller whose current directory selects the source repository and file policy.' }, { name: 'request', description: 'optional new name, local revision, and fetch switch; defaults are generated name, HEAD, and no fetch.' }, { name: 'signal', description: 'cancellation of lookup, creation, and working-directory publication.' }, { name: 'onPhase', description: 'receives each stage before it begins; it must not throw.' }],
         returns: 'canonical checkout path, branch name, pinned commit, and source repository root.',
-        throws: ['{WorktreeError} for an invalid request, a fetch request whose `from` is not a remote-tracking branch of a configured remote, an existing branch or path, or a failed, oversized, or timed-out command, including the fetch; a failure after allocation keeps its `name` and `code` and adds retained-artifact context.'],
+        throws: ['{WorktreeError} for an invalid request, a fetch request whose `from` is not a remote-tracking branch of a configured remote, an existing branch or path, or a failed, oversized, or timed-out command, including the fetch; a failure after allocation keeps its `name` and `code` and adds retained-artifact context.', '{WorktreeError} `WORKTREE_HOST_UNSUPPORTED` before request validation, any command, or any directory allocation when the Session\'s tool calls run on an execution host.'],
       },
       {
         signature: 'async restore( agent: Agent, request: RestoreWorktreeRequest, signal?: AbortSignal, onPhase?: (phase: Exclude<CreateWorktreePhase, \'fetch\'>) => void, ): Promise<RestoredWorktree>',
@@ -6590,7 +6759,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Move the calling Session into an existing worktree in the pool of the checkout it works in. The directory `name` selects must lie inside that pool and be a registered worktree of the repository; neither Git state nor files change. The Session\'s log records the entry, so exit returns it to the checkout it entered from. Archiving the Session never removes a checkout it only entered.',
         parameters: [{ name: 'agent', description: 'caller whose current directory selects the checkout and its pool.' }, { name: 'request', description: 'name of the worktree inside the pool.' }, { name: 'signal', description: 'cancellation of lookup and of the working-directory change.' }],
         returns: 'the entered checkout, its branch, and the checkout the Session entered from.',
-        throws: ['{WorktreeError} `WORKTREE_INVALID_ARGUMENT` for a name that is not a relative path inside the pool, `WORKTREE_NOT_FOUND` when the pool holds no registered worktree of that name, a command failure, and `WORKTREE_UNAVAILABLE` after service disposal; or the working-directory service\'s error when the registered directory no longer exists.'],
+        throws: ['{WorktreeError} `WORKTREE_INVALID_ARGUMENT` for a name that is not a relative path inside the pool, `WORKTREE_NOT_FOUND` when the pool holds no registered worktree of that name, a command failure, and `WORKTREE_UNAVAILABLE` after service disposal; or the working-directory service\'s error when the registered directory no longer exists.', '{WorktreeError} `WORKTREE_HOST_UNSUPPORTED` before request validation or any command when the Session\'s tool calls run on an execution host.'],
       },
       {
         signature: 'async exit(agent: Agent, signal?: AbortSignal): Promise<CreatedWorktree | EnteredWorktree>',
@@ -6604,6 +6773,140 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the archive cleanup of a Session\'s created checkout; waiting never starts one. Absent without the Workspace and query providers.',
         parameters: [{ name: 'sessionId', description: 'archived Session whose cleanup is read; reading neither loads nor resumes it.' }, { name: 'revision', description: 'null reads at once; a matching revision waits for that attempt to settle.' }],
         returns: 'the attempt state, or null when none exists, the revision was superseded, or the service is stopping.',
+      },
+      {
+        signature: 'sessionState(session: Session): SessionWorktreeState',
+        description: 'Read the request, creation, and restoration of the worktree a Session starts in. Each `worktree/session-changed` event announces that the answer may have changed.',
+        parameters: [{ name: 'session', description: 'Session to read.' }],
+        returns: 'the state; `missing` is what the last {@link WorktreeService.checkMissing} found while the Session still works in its worktree.',
+      },
+      {
+        signature: 'async inspectSource(session: Session, signal: AbortSignal): Promise<WorktreeSource | undefined>',
+        description: 'Inspect the checkout a Session works in as the source of a new worktree. Git reads refs and configuration under the Session\'s sandbox policy, each query within `queryTimeoutMs`.',
+        parameters: [{ name: 'session', description: 'Session whose current directory is inspected.' }, { name: 'signal', description: 'cancellation of the inspection.' }],
+        returns: 'the checked-out branch, the commit, and why the Session\'s sandbox blocks a new worktree, or undefined outside a Git checkout.',
+        throws: ['{WorktreeError} for a failed, oversized, or timed-out command, and `WORKTREE_UNAVAILABLE` after service disposal.'],
+      },
+      {
+        signature: 'async checkMissing(session: Session, signal: AbortSignal): Promise<MissingSessionWorktree | null>',
+        description: 'Check whether the worktree a Session started in and works in is gone, and whether its branch still exists. WorktreeService.sessionState reports the answer until the next check or a restoration replaces it; a change is announced with `worktree/session-changed`. A Session that changes directory during the check gets no answer. An answer that the worktree is usable lets a message that waits for its restoration go on, which covers a worktree put back outside the Session.',
+        parameters: [{ name: 'session', description: 'Session to check.' }, { name: 'signal', description: 'cancellation of the check.' }],
+        returns: 'the unavailable worktree, or null for a valid checkout, a Session working elsewhere, and a Session that moved during the check.',
+        throws: ['when the filesystem or Git cannot answer; `sessionState` then reports no missing worktree, so no surface offers a restoration.'],
+      },
+      {
+        signature: 'async baseBranches(session: Session, query: string, signal: AbortSignal): Promise<WorktreeBases>',
+        description: 'List the branches that can start a worktree of the checkout a Session works in: the checked-out branch, each remote\'s default branch, other local branches, and each remote\'s other remote-tracking branches, remotes in the order the remote the checked-out branch tracks, `origin`, then the others.',
+        parameters: [{ name: 'session', description: 'Session whose checkout is read.' }, { name: 'query', description: 'text the branch names must contain, ignoring case; empty for every branch.' }, { name: 'signal', description: 'cancellation of the listing.' }],
+        returns: 'the branches, at most `maxBaseBranches` local branches and `maxBaseBranches` per remote, most recently committed first.',
+        throws: ['{WorktreeError} `WORKTREE_NOT_A_CHECKOUT` outside a checkout, `WORKTREE_OUTPUT_TOO_LARGE` when the listed refs exceed `maxBaseListBytes`, and a failed or timed-out command.'],
+      },
+      {
+        signature: 'async request(session: Session, from: string | null, name: string | null, signal: AbortSignal): Promise<void>',
+        description: 'Request that a Session start in a new worktree, replacing an open request: the worktree is created on the branch `name`, or on a generated branch per attempt when it is null, from `from`, or from HEAD of the current checkout when it is null, while the Session\'s first message waits (WorktreeService.holdTurn) or at its first step proposal; a remote-tracking `from` is fetched first. A message that already waits after a failed or stopped attempt keeps waiting for WorktreeService.retry.',
+        parameters: [{ name: 'session', description: 'Session without a started turn.' }, { name: 'from', description: 'full name of a local or remote-tracking base branch, or null for HEAD.' }, { name: 'name', description: 'new branch name, or null to generate one per attempt.' }, { name: 'signal', description: 'cancellation of the branch name check.' }],
+        throws: ['{WorktreeError} `WORKTREE_INVALID_ARGUMENT` when `from` is empty or `name` is no valid branch name; `WORKTREE_ALREADY_EXISTS` when the checkout has a local branch named `name`; `WORKTREE_NOT_A_CHECKOUT` when a name is checked outside a checkout; `WORKTREE_SESSION_STARTED` after a turn started or the worktree was created; `WORKTREE_SESSION_BUSY` while the worktree is being created.'],
+      },
+      {
+        signature: 'cancel(session: Session): void',
+        description: 'Withdraw the open worktree request of a Session with its failed attempt, which lets a waiting message go on in the current checkout; without a request the Session is unchanged.',
+        parameters: [{ name: 'session', description: 'Session without a started turn.' }],
+        throws: ['{WorktreeError} `WORKTREE_SESSION_STARTED` after a turn started or the worktree was created; `WORKTREE_SESSION_BUSY` while the worktree is being created.'],
+      },
+      {
+        signature: 'stopCreation(session: Session): void',
+        description: 'Stop the creation a message of the Session waits for; the message keeps waiting with the request still open. Without such a creation the Session is unchanged.',
+        parameters: [{ name: 'session', description: 'Session whose creation stops.' }],
+      },
+      {
+        signature: 'retry(session: Session, fetch: boolean): void',
+        description: 'Make another attempt, on the requested branch name or a new generated one, at the worktree a message of the Session waits for after a failed or stopped attempt.',
+        parameters: [{ name: 'session', description: 'Session whose message waits.' }, { name: 'fetch', description: 'false skips fetching a remote-tracking base branch for this attempt, which then starts from the commit last fetched.' }],
+        throws: ['{WorktreeError} `WORKTREE_NOT_WAITING` when no message waits or an attempt is running.'],
+      },
+      {
+        signature: 'async restoreMissing(agent: Agent, signal: AbortSignal): Promise<void>',
+        description: 'Check the worktree a Session started in out again at its recorded directory when that directory is gone: its branch when the branch still exists, otherwise a new branch of the same name at the base commit. Changes that were never committed are not recovered. Runs as Agent maintenance, inside the wait of a message that waits for the restoration, which then goes on; a worktree whose directory is usable is left unchanged and is no longer reported as missing.',
+        parameters: [{ name: 'agent', description: 'Agent of the Session whose worktree directory is gone.' }, { name: 'signal', description: 'cancellation, which aborts the restoration.' }],
+        throws: ['{WorktreeError} `WORKTREE_NO_SESSION_WORKTREE` without a created worktree; `WORKTREE_SESSION_BUSY` while the Agent has other work; {@link WorktreeService.restore}\'s failures when Git fails.'],
+      },
+      {
+        signature: 'async continueInProject(agent: Agent, signal: AbortSignal): Promise<void>',
+        description: 'Move a Session from the worktree it started in to the source checkout that worktree came from. Runs as Agent maintenance, inside the wait of a message that waits for the removed worktree, which then goes on.',
+        parameters: [{ name: 'agent', description: 'Agent of a Session with a created worktree.' }, { name: 'signal', description: 'cancellation of the directory change.' }],
+        throws: ['{WorktreeError} `WORKTREE_NO_SESSION_WORKTREE` without a created worktree; `WORKTREE_SESSION_BUSY` while the Agent has other work; or the working-directory service\'s error when the source checkout no longer exists.'],
+      },
+      {
+        signature: 'holdTurn(agent: Agent, message: UserMessage, signal: AbortSignal): void',
+        description: 'Hold the turn of a message entering a Session\'s next-turn queue while the Session\'s requested worktree does not exist yet, or while the worktree the Session works in is checked and, when gone, until it is restored or left. Call it from an `agent/inbox/inserted` listener: the message is entering, so the delivery has not woken the Agent yet and its wake waits for the hold. The caller offers what ends a wait: WorktreeService.retry, WorktreeService.cancel, WorktreeService.restoreMissing, and WorktreeService.continueInProject; a WorktreeService.checkMissing that finds the worktree usable again ends the wait for a restoration too. A message for the next step, such as a notice another plugin queues, opens no turn and gets no hold, and neither does a message of an Agent with other work.',
+        parameters: [{ name: 'agent', description: 'Agent whose inbox receives the message.' }, { name: 'message', description: 'the entering message.' }, { name: 'signal', description: 'ends the hold when the caller stops, after which the message goes on.' }],
+      },
+    ],
+  },
+  {
+    key: 'worktreeUi',
+    summary: 'Serves the worktree surfaces.',
+    description: 'Serves the worktree surfaces. Following a Session reads the request, creation, and restoration of the worktree it starts in from `ctx.worktrees`, inspects the checkout of its current directory using the Session\'s permissions while its request can still change, and checks whether its worktree is gone, until the last follower of that Session leaves. While the Remote is mounted, a message entering a Session\'s next-turn queue waits for the requested worktree, or for the restoration or leaving of a removed one, as `ctx.worktrees.holdTurn` describes; stopping the Remote lets waiting messages go on.',
+    methods: [
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *follow(session: Session, signal: AbortSignal): AsyncIterable<WorktreeUiState>',
+        description: 'Stream the worktree state of a Session: the current state first, then each later state. Intermediate states may be skipped when the reader is slower than the updates. The stream ends when `signal` aborts or the Remote stops.',
+        parameters: [{ name: 'session', description: 'Session to follow.' }, { name: 'signal', description: 'ends the stream.' }],
+        returns: 'worktree states in publication order.',
+      },
+      {
+        signature: '@Remote async revisit(session: Session, signal: AbortSignal): Promise<WorktreeUiState | null>',
+        description: 'Inspect the checkout of a followed Session again, which picks up a change made outside the Session, such as a branch switched in a terminal. Followers receive the state it finds.',
+        parameters: [{ name: 'session', description: 'Session whose state a reader follows.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the state after the inspection, or null while no reader follows the Session.',
+      },
+      {
+        signature: '@Remote async worktreeCleanup(sessionId: SessionId, revision: number | null): Promise<WorktreeCleanup | null>',
+        description: 'Read or await the worktree service\'s archive cleanup of the Session\'s checkout.',
+        parameters: [{ name: 'sessionId', description: 'Session whose cleanup is visible to the caller; reading neither loads nor resumes it.' }, { name: 'revision', description: 'null reads now; a matching revision waits for completion.' }],
+        returns: 'the cleanup state, or null without an attempt or a current revision.',
+      },
+      {
+        signature: '@Remote async worktreeBases(session: Session, query: string, signal: AbortSignal): Promise<WorktreeBases>',
+        description: 'List the branches that can start a worktree of the Session\'s current checkout, as `ctx.worktrees.baseBranches` does: the checked-out branch, each remote\'s default branch, other local branches, and each remote\'s other remote-tracking branches with the repository the remote names.',
+        parameters: [{ name: 'session', description: 'Session whose checkout is read.' }, { name: 'query', description: 'text the branch names must contain, ignoring case; empty for every branch.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the branches, most recently committed first within each group, capped as the worktree service is configured.',
+        throws: ['`worktreeUi/not-a-checkout` outside a checkout; the worktree service\'s error when Git fails or the listed refs exceed its limit, which a Remote caller receives as `gateway/internal` with that error\'s message.'],
+      },
+      {
+        signature: '@Remote async requestWorktree(session: Session, from: string | null, name: string | null, signal: AbortSignal): Promise<void>',
+        description: 'Request that the Session start in a new worktree, replacing an open request, as `ctx.worktrees.request` does.',
+        parameters: [{ name: 'session', description: 'Session without a started turn.' }, { name: 'from', description: 'full name of a local or remote-tracking base branch, or null for HEAD.' }, { name: 'name', description: 'new branch name, or null to generate one per attempt.' }, { name: 'signal', description: 'request cancellation.' }],
+        throws: ['`worktreeUi/invalid-branch` when `from` is empty; `worktreeUi/invalid-name` when `name` breaks a branch-name rule; `worktreeUi/branch-exists` when the checkout has a local branch named `name`; `worktreeUi/not-a-checkout` when a name is checked outside a checkout; `worktreeUi/session-started` after a turn started or the worktree was created; `worktreeUi/session-busy` while the worktree is being created.'],
+      },
+      {
+        signature: '@Remote async cancelWorktree(session: Session, signal: AbortSignal): Promise<void>',
+        description: 'Withdraw the open worktree request of a Session with its failed attempt, which lets a waiting message go on in the current checkout; without a request the Session is unchanged.',
+        parameters: [{ name: 'session', description: 'Session without a started turn.' }, { name: 'signal', description: 'request cancellation.' }],
+        throws: ['`worktreeUi/session-started` after a turn started or the worktree was created; `worktreeUi/session-busy` while the worktree is being created.'],
+      },
+      {
+        signature: '@Remote async stopCreation(session: Session, signal: AbortSignal): Promise<void>',
+        description: 'Stop the creation a message of the Session waits for; the message keeps waiting with the request still open. Without such a creation the Session is unchanged.',
+        parameters: [{ name: 'session', description: 'Session whose creation stops.' }, { name: 'signal', description: 'request cancellation.' }],
+      },
+      {
+        signature: '@Remote async retryWorktree(session: Session, fetch: boolean, signal: AbortSignal): Promise<void>',
+        description: 'Make another attempt, on the requested branch name or a new generated one, at the worktree a message of the Session waits for after a failed or stopped attempt.',
+        parameters: [{ name: 'session', description: 'Session whose message waits.' }, { name: 'fetch', description: 'false skips fetching a remote-tracking base branch for this attempt, which then starts from the commit last fetched.' }, { name: 'signal', description: 'request cancellation.' }],
+        throws: ['`worktreeUi/not-waiting` when no message waits or an attempt is running.'],
+      },
+      {
+        signature: '@Remote async restoreWorktree(session: Session, signal: AbortSignal): Promise<void>',
+        description: 'Check out the created worktree of a Session again at its recorded directory when that directory is gone, as `ctx.worktrees.restoreMissing` does: inside the wait of a message that waits for the restoration, which then goes on, else as Agent maintenance.',
+        parameters: [{ name: 'session', description: 'Session whose worktree directory is gone.' }, { name: 'signal', description: 'request cancellation, which aborts the restoration.' }],
+        throws: ['`worktreeUi/no-worktree` without a created worktree; `worktreeUi/session-busy` while the Session\'s Agent is not loaded or has other work; `worktreeUi/restore-failed` when the restoration itself fails, such as a failed Git command or another directory at the worktree\'s path.'],
+      },
+      {
+        signature: '@Remote async continueInProject(session: Session, signal: AbortSignal): Promise<void>',
+        description: 'Move a Session from its created worktree to the source checkout the worktree came from, as `ctx.worktrees.continueInProject` does.',
+        parameters: [{ name: 'session', description: 'Session with a created worktree.' }, { name: 'signal', description: 'request cancellation.' }],
+        throws: ['`worktreeUi/no-worktree` without a created worktree; `worktreeUi/session-busy` while the Session\'s Agent is not loaded or has other work; the working-directory service\'s error when the source checkout no longer exists, which a Remote caller receives as `gateway/internal` with that error\'s message.'],
       },
     ],
   },
@@ -6676,6 +6979,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.message - the inserted message. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
+    name: 'agent/paused',
+    mode: 'emit',
+    signature: '\'agent/paused\'(this: Scoped<Agent>, payload: { agent: Agent; id: AgentPauseId }): void',
+    summary: 'One blocking wait began on a live agent (for example, awaiting an approval decision or user answer during a turn or maintenance run).',
+    description: 'One blocking wait began on a live agent (for example, awaiting an approval decision or user answer during a turn or maintenance run). Multiple waits may overlap concurrently; each is paired by `agent/resumed` with the same `id` when that wait settles, aborts, or expires.',
+    parameters: [{ name: 'payload', description: '.id - unique identity of this pause, paired with `agent/resumed`. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+  },
+  {
     name: 'agent/pre-step',
     mode: 'waterfall',
     signature: '\'agent/pre-step\'(this: Scoped<Agent>, payload: { agent: Agent; messages: UserMessage[]; turn: number; step: number; signal: AbortSignal; modelSelection: Readonly<ModelSelection> }, next: () => Promise<PreStepDecision>): Promise<PreStepDecision>',
@@ -6684,12 +6995,20 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.modelSelection - captured step selection, retained across retries; omitted effort uses adapter defaults. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
-    name: 'agent/request-error',
+    name: 'agent/request-finish',
     mode: 'waterfall',
-    signature: '\'agent/request-error\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; provider: string; failure: LlmFailure; retryPolicy: ResolvedRetryPolicy | undefined; signal: AbortSignal }, next: () => Promise<RequestErrorAction>): Promise<RequestErrorAction>',
-    summary: 'Handle one failed model-request attempt before the loop retries or closes its step.',
-    description: 'Handle one failed model-request attempt before the loop retries or closes its step. A listener returns `{ kind: \'retry\' }` without calling `next()` when it owns recovery, or calls `next()` to delegate. The default `undefined` leaves the failure terminal.',
-    parameters: [{ name: 'payload', description: '.signal - the turn abort signal. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+    signature: '\'agent/request-finish\'(this: Scoped<Agent>, payload: RequestFinishPayload, next: () => Promise<RequestFinishAction>): Promise<RequestFinishAction>',
+    summary: 'Decide what follows one finished model-request attempt, whatever its finish reason.',
+    description: 'Decide what follows one finished model-request attempt, whatever its finish reason. A listener returns `{ kind: \'retry\' }` without calling `next()` to make the loop discard the attempt and send the step\'s request again, or calls `next()` to delegate. Session changes that the resent request depends on, such as a compaction, go in the action\'s `beforeResend` when the attempt did not fail, so that the log keeps the discarded attempt ahead of them. With the default `undefined`, a failed attempt (`error` or `aborted`) ends the step with its failure and any other attempt becomes the step\'s assistant message. A failed attempt is already logged as `assistant/attempt` when listeners run; any other attempt is logged only after they return. Until then, cancelling the turn keeps its text and reasoning as an interrupted `assistant/message`, and a listener that throws makes the loop log it as `assistant/attempt` and fail the turn with that error.',
+    parameters: [{ name: 'payload', description: 'the finished attempt and the turn abort signal. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+  },
+  {
+    name: 'agent/resumed',
+    mode: 'emit',
+    signature: '\'agent/resumed\'(this: Scoped<Agent>, payload: { agent: Agent; id: AgentPauseId; cancelled?: boolean }): void',
+    summary: 'One blocking wait previously announced by `agent/paused` ended (settled, aborted, or timed out).',
+    description: 'One blocking wait previously announced by `agent/paused` ended (settled, aborted, or timed out). Other overlapping waits on the same agent may still be active.',
+    parameters: [{ name: 'payload', description: '.cancelled - true when the wait ended because its cancellation signal aborted. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
     name: 'agent/status',
@@ -6770,6 +7089,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'One authorization attempt has finished and released its key.',
     description: 'One authorization attempt has finished and released its key. Fires for every terminal outcome, failures included, so a surface watching a key it did not start (a second browser tab) learns the attempt is over.',
     parameters: [{ name: 'key', description: 'the credential record the finished attempt was authorizing.' }, { name: 'settlement', description: 'how it ended, including the `failed` case its caller sees as a thrown error.' }],
+  },
+  {
+    name: 'auxiliary-model/changed',
+    mode: 'emit',
+    signature: '\'auxiliary-model/changed\'(): void',
+    summary: 'Active auxiliary tasks changed.',
+    description: 'Active auxiliary tasks changed. Read the current declarations with list().',
+    parameters: [],
   },
   {
     name: 'commands/change',
@@ -6872,7 +7199,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'emit',
     signature: '\'cua/operation-submit\'(event: CuaOperationSubmitEvent): void',
     summary: 'An Agent\'s CUA operation is submitted to the native client, inside or outside a turn; the native helper then validates it and resolves its target.',
-    description: 'An Agent\'s CUA operation is submitted to the native client, inside or outside a turn; the native helper then validates it and resolves its target. Emitted once for each native request, after application consent admits an operation that names an application handle.',
+    description: 'An Agent\'s CUA operation is submitted to the native client, inside or outside a turn; the native helper then validates it and resolves its target. Emitted once for each Agent-submitted native operation, after application consent admits an operation that names an application handle. Internal preparation requests, including the implicit `activate` that restores target focus after system-input approval, do not emit this event; if implicit activation fails, observers see neither the activation attempt nor the subsequent input.',
     parameters: [{ name: 'event', description: 'Session, operation, target, input route and request completion.' }],
   },
   {
@@ -7212,6 +7539,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'sessionId', description: 'Original Session receiving the reminder.' }],
   },
   {
+    name: 'session-persistence/flush',
+    mode: 'emit',
+    signature: '\'session-persistence/flush\'(sessionIds: readonly SessionId[]): void',
+    summary: 'Coalesced notification that one or more Sessions\' durable representations changed in the mounted persistence backend (materialization, batch append, format or store migration, cold-archive restoration, or deletion).',
+    description: 'Coalesced notification that one or more Sessions\' durable representations changed in the mounted persistence backend (materialization, batch append, format or store migration, cold-archive restoration, or deletion). Emissions are batched over a coalescing window (at most 5 Hz) and drained immediately on `drainFlushed()` or service teardown. Derived indexes reconcile the reported Sessions by point `stat` without full-store listings.',
+    parameters: [{ name: 'sessionIds', description: 'deduplicated stored Session identities flushed in the window.' }],
+  },
+  {
     name: 'session-telemetry/record',
     mode: 'waterfall',
     signature: '\'session-telemetry/record\'(record: SessionTelemetryRecord, next: () => SessionTelemetryRecord): SessionTelemetryRecord',
@@ -7436,60 +7771,12 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'request', description: 'original upgrade request.' }, { name: 'socket', description: 'transport owned by the upgrade.' }, { name: 'head', description: 'bytes received after the HTTP headers.' }, { name: 'peer', description: 'authenticated identity, absent for anonymous admission.' }, { name: 'next', description: 'delegate to the next listener or protocol handler.' }],
   },
   {
-    name: 'workflow/agent-end',
-    mode: 'emit',
-    signature: '\'workflow/agent-end\'(info: WorkflowRunInfo, agent: WorkflowAgentEndInfo): void',
-    summary: 'One `agent()` call settled (clean result, child failure, or run cancellation).',
-    description: 'One `agent()` call settled (clean result, child failure, or run cancellation). Paired with Events[\'workflow/agent-start\'] by `agent.seq`, exactly once per started call on every stop path — on an engine termination path the end is engine-synthesized with outcome `\'cancelled\'`.',
-    parameters: [{ name: 'info', description: 'the run\'s identity snapshot.' }, { name: 'agent', description: 'the call identity plus its outcome.' }],
-  },
-  {
-    name: 'workflow/agent-start',
-    mode: 'emit',
-    signature: '\'workflow/agent-start\'(info: WorkflowRunInfo, agent: WorkflowAgentInfo): void',
-    summary: 'One `agent()` call established a published child run.',
-    description: 'One `agent()` call established a published child run. Paired with Events[\'workflow/agent-end\'] by `agent.seq`. A call that never receives a published run from the provider emits neither event in this pair.',
-    parameters: [{ name: 'info', description: 'the run\'s identity snapshot.' }, { name: 'agent', description: 'the call\'s sequence number, label, phase, and child id.' }],
-  },
-  {
-    name: 'workflow/end',
-    mode: 'emit',
-    signature: '\'workflow/end\'(info: WorkflowRunInfo, result: WorkflowResultInfo): void',
-    summary: 'A workflow run settled (any stop reason).',
-    description: 'A workflow run settled (any stop reason). Fired when WorkflowRun.result resolves. Paired with Events[\'workflow/start\'].',
-    parameters: [{ name: 'info', description: 'the run\'s identity snapshot.' }, { name: 'result', description: 'the outcome data (stop reason, error, agent count) — deliberately WITHOUT the result value (see {@link WorkflowResultInfo}).' }],
-  },
-  {
-    name: 'workflow/log',
-    mode: 'emit',
-    signature: '\'workflow/log\'(info: WorkflowRunInfo, message: string): void',
-    summary: 'The script emitted a narration line (a `log(message)` call).',
-    description: 'The script emitted a narration line (a `log(message)` call).',
-    parameters: [{ name: 'info', description: 'the run\'s identity snapshot.' }, { name: 'message', description: 'the logged message, verbatim.' }],
-  },
-  {
-    name: 'workflow/phase',
-    mode: 'emit',
-    signature: '\'workflow/phase\'(info: WorkflowRunInfo, title: string): void',
-    summary: 'The script entered a phase (a `phase(title)` call) — progress grouping for observers; no execution semantics.',
-    description: 'The script entered a phase (a `phase(title)` call) — progress grouping for observers; no execution semantics.',
-    parameters: [{ name: 'info', description: 'the run\'s identity snapshot.' }, { name: 'title', description: 'the phase title, verbatim.' }],
-  },
-  {
-    name: 'workflow/start',
-    mode: 'emit',
-    signature: '\'workflow/start\'(info: WorkflowRunInfo): void',
-    summary: 'A workflow run started — the script\'s meta block validated, the body about to execute.',
-    description: 'A workflow run started — the script\'s meta block validated, the body about to execute. Paired with Events[\'workflow/end\'].',
-    parameters: [{ name: 'info', description: 'the run\'s identity snapshot (id + meta).' }],
-  },
-  {
     name: 'working-directory/access',
     mode: 'waterfall',
-    signature: '\'working-directory/access\'( request: { agent: Agent; path: string | null; signal: AbortSignal }, next: () => Promise<string>, ): Promise<string>',
-    summary: 'Coordinate directory validation and publication with a resource operation on the directory, such as a checkout being removed.',
-    description: 'Coordinate directory validation and publication with a resource operation on the directory, such as a checkout being removed. A listener that must wait awaits that operation, then calls `next()`; every other listener calls `next()` at once. A rejection fails this access and leaves the recorded directory unchanged; it is not a fallback.',
-    parameters: [{ name: 'request', description: 'owner, requested path (null validates the current directory), and the access\'s cancellation.' }, { name: 'next', description: 'perform validation and commit.' }],
+    signature: '\'working-directory/access\'( request: { agent: Agent path: string | null signal: AbortSignal /** * Execution host the access would select for the Session\'s following tool calls: `null` for the local * machine, and absent when the access names none. */ host?: WorkingDirectoryHost | null }, next: () => Promise<string>, ): Promise<string>',
+    summary: 'Coordinate directory validation and publication with a resource operation on the directory, such as a checkout being removed, and let a listener refuse the execution host an access would select.',
+    description: 'Coordinate directory validation and publication with a resource operation on the directory, such as a checkout being removed, and let a listener refuse the execution host an access would select. A listener that must wait awaits that operation, then calls `next()`; every other listener calls `next()` at once. A rejection fails this access and leaves the recorded directory and the selected execution host unchanged; it is not a fallback.',
+    parameters: [{ name: 'request', description: 'owner, requested path (null validates the current directory), the access\'s cancellation, and the execution host the access would select.' }, { name: 'next', description: 'perform validation and commit.' }],
   },
   {
     name: 'workspace/session-activity',
@@ -7508,12 +7795,20 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'request', description: 'newly archived Session; repeated archive requests do not dispatch.' }],
   },
   {
+    name: 'workspace/session-deleted',
+    mode: 'parallel',
+    signature: '\'workspace/session-deleted\'(request: SessionDeletionRequest): Promise<void> | void',
+    summary: 'Announce the members of a permanent deletion that are gone from session persistence and from the registry, so owners remove their data about them.',
+    description: 'Announce the members of a permanent deletion that are gone from session persistence and from the registry, so owners remove their data about them. Dispatched once per deletion with that subset; not dispatched when no member is gone, including a deletion refused before removal. A deletion interrupted by a process exit announces nothing. The registry does not await listeners; a rejection is logged.',
+    parameters: [{ name: 'request', description: 'the deleted Sessions.' }],
+  },
+  {
     name: 'workspace/session-stop',
     mode: 'parallel',
-    signature: '\'workspace/session-stop\'(request: SessionActivityRequest): Promise<void> | void',
-    summary: 'Stop a session\'s running work because the caller archived it with `stopActivity`; the archive set is durable when this dispatches.',
-    description: 'Stop a session\'s running work because the caller archived it with `stopActivity`; the archive set is durable when this dispatches. Each provider stops its own families — cancelling a turn, its subagent descendants, owned jobs, or active schedules — through the same cancel paths the user\'s own stop actions use, so the session log ends every open turn regularly and a later unarchive can continue the conversation. Listeners issue their stop requests without waiting for running work to settle; a listener may await its own durability barrier. A rejection is logged by the registry and does not undo the archive.',
-    parameters: [{ name: 'request', description: 'the session being archived.' }],
+    signature: '\'workspace/session-stop\'(request: SessionStopRequest): Promise<void> | void',
+    summary: 'Stop the work of Sessions and release their holders.',
+    description: 'Stop the work of Sessions and release their holders. Dispatched for the Session that an archive with `stopActivity` made durable, and for every member of a permanent deletion before any write lock is taken; a listener handles both the same way. Each provider stops its own families: cancelling a turn, disposing subagent descendants, killing owned jobs, or removing active schedules. A holder of an Agent for a Session disposes it, which closes the write handle, and an owner that needs a Session\'s log for later clean-up reads it now. An archive logs a rejection without undoing the archive and does not bound the wait; a deletion waits up to `deleteReleaseTimeoutMs`, logs a rejection, and fails when a holder is still open.',
+    parameters: [{ name: 'request', description: 'the Sessions to stop.' }],
   },
   {
     name: 'workspace/session-unarchiving',
@@ -7530,6 +7825,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'A cleanup attempt changed state.',
     description: 'A cleanup attempt changed state. Fires once at admission with `scheduled` and once at settlement with the final status.',
     parameters: [{ name: 'info', description: 'the archived Session, the checkout, and the attempt state.' }],
+  },
+  {
+    name: 'worktree/session-changed',
+    mode: 'emit',
+    signature: '\'worktree/session-changed\'(session: Session): void',
+    summary: 'What `sessionState` reports for a Session may have changed: its request, its created worktree, a creation or restoration and its step, the failure a waiting message saw, the wait itself, or the missing worktree.',
+    description: 'What `sessionState` reports for a Session may have changed: its request, its created worktree, a creation or restoration and its step, the failure a waiting message saw, the wait itself, or the missing worktree. A directory change that takes the Session out of its worktree is not announced; `workspace-root/change` reports it.',
+    parameters: [{ name: 'session', description: 'Session whose state to read again.' }],
   },
 ]
 
@@ -7653,7 +7956,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentFactory',
-    declaration: 'export interface AgentFactory {\n    createAgent(ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle>;\n    resume(ownerCtx: Context, options: ResumeAgentOptions): Promise<AgentHandle>;\n    createFromData(ownerCtx: Context, data: SessionData, options: CreateAgentFromDataOptions): Promise<AgentHandle>;\n}',
+    declaration: 'export interface AgentFactory {\n    start(ownerCtx: Context, request: AgentStartRequest): Promise<AgentHandle>;\n}',
   },
   {
     name: 'AgentHandle',
@@ -7662,6 +7965,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentOptions',
     declaration: 'export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId | undefined;\n    maxTokens?: number;\n}',
+  },
+  {
+    name: 'AgentPauseId',
+    declaration: 'export type AgentPauseId = Branded<\'AgentPauseId\'>;',
   },
   {
     name: 'AgentPreset',
@@ -7704,6 +8011,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AgentSetupCommit {\n    commit(): void;\n}',
   },
   {
+    name: 'AgentStartOptions',
+    declaration: 'export interface AgentStartOptions {\n    readonly agentOptions?: AgentOptions;\n    readonly setup?: AgentSetup;\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'AgentStartRequest',
+    declaration: 'export type AgentStartRequest = (CreateAgentOptions & {\n    readonly kind: \'create\';\n    readonly sessionId: SessionId;\n    readonly data?: never;\n}) | (AgentStartOptions & {\n    readonly kind: \'data\';\n    readonly data: SessionData;\n    readonly sessionId?: never;\n}) | (AgentStartOptions & {\n    readonly kind: \'resume\';\n    readonly sessionId: SessionId;\n    readonly data?: never;\n});',
+  },
+  {
     name: 'AgentStatus',
     declaration: 'export type AgentStatus = \'idle\' | \'running\';',
   },
@@ -7714,6 +8029,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentTerminalRequest',
     declaration: 'export interface AgentTerminalRequest {\n    readonly title: string;\n    readonly cwd?: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly policy: SandboxExecutionPolicy;\n    readonly preferredShells: readonly string[];\n    readonly env?: Readonly<Record<string, string>>;\n}',
+  },
+  {
+    name: 'AllowedHost',
+    declaration: 'export type AllowedHost = {\n    readonly kind: \'local\';\n} | {\n    readonly kind: \'exec-host\';\n    readonly id: string;\n    readonly cwd: string;\n};',
   },
   {
     name: 'AllowedModelRoute',
@@ -7938,6 +8257,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AutoMergeRequest',
     declaration: 'export type AutoMergeRequest = {\n    readonly enabled: true;\n    readonly method: MergeMethod;\n    readonly headSha: string;\n} | {\n    readonly enabled: false;\n};',
+  },
+  {
+    name: 'AuxiliarySlotDescriptor',
+    declaration: 'export interface AuxiliarySlotDescriptor {\n    readonly rowId?: string;\n    readonly settingsNs: string;\n    readonly notice?: \'history\' | \'fullAccess\' | \'sessionLog\';\n    readonly id: string;\n    readonly label: LocalizedText;\n    readonly defaultModel: \'primary\' | \'auxiliary\';\n    readonly defaultEffort: \'lowest\' | \'inherit\';\n}',
+  },
+  {
+    name: 'AuxiliaryTaskPreference',
+    declaration: 'export interface AuxiliaryTaskPreference {\n    model?: {\n        provider: string;\n        model: string;\n    } | \'auxiliary\' | \'primary\' | undefined;\n    reasoningEffort?: string | undefined;\n}',
   },
   {
     name: 'BackendRegistry',
@@ -8508,12 +8835,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CotTranslationSnapshot {\n    maxTextChars: number;\n    preferences: CotTranslationPreferences;\n    availableProviders: readonly TranslationProvider[];\n}',
   },
   {
-    name: 'CreateAgentFromDataOptions',
-    declaration: 'export interface CreateAgentFromDataOptions {\n    readonly mode: \'create\' | \'restore\';\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
-  },
-  {
     name: 'CreateAgentOptions',
-    declaration: 'export interface CreateAgentOptions {\n    readonly sessionId: SessionId;\n    readonly meta?: {\n        readonly cwd?: string;\n        readonly parentSession?: SessionId;\n        readonly isSeeded?: boolean;\n        readonly origin?: SessionOrigin;\n        readonly delegationDepth?: number;\n        readonly agentPreset?: string;\n    };\n    readonly inheritedEventCount?: SessionLogOffset;\n    readonly seed?: readonly SessionEvent[];\n    readonly parentSource?: {\n        readonly sessionId: SessionId;\n        readonly endSeq: SessionLogOffset;\n    };\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
+    declaration: 'export interface CreateAgentOptions extends AgentStartOptions {\n    readonly sessionId?: SessionId;\n    readonly meta?: Pick<SessionHeaderMeta, \'cwd\' | \'agentPreset\' | \'parentSession\' | \'origin\' | \'delegationDepth\'>;\n}',
   },
   {
     name: 'CreatedShare',
@@ -8610,6 +8933,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CuaPermissionProcess',
     declaration: 'export interface CuaPermissionProcess {\n    pid: number;\n    path?: string | undefined;\n    name?: string | undefined;\n}',
+  },
+  {
+    name: 'CuaProgramExtension',
+    declaration: 'export interface CuaProgramExtension {\n    readonly tool: ToolDefinition;\n    readonly initializer: string;\n}',
   },
   {
     name: 'CuaSessionApp',
@@ -8868,6 +9195,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DirectoryRegistrationHandle {\n    (): void;\n    replace(entries: readonly LlmConfigurableProvider[]): void;\n}',
   },
   {
+    name: 'DirectoryResource',
+    declaration: 'export interface DirectoryResource {\n    readonly kind: \'dir\';\n    readonly path: string;\n}',
+  },
+  {
     name: 'DocumentRenderer',
     declaration: 'export type DocumentRenderer = \'libreoffice\' | \'poppler\';',
   },
@@ -8970,6 +9301,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnterWorktreeRequest',
     declaration: 'export interface EnterWorktreeRequest {\n    name: string;\n}',
+  },
+  {
+    name: 'Environment',
+    declaration: 'export interface Environment {\n    readonly id: EnvironmentId;\n    readonly resources: readonly [\n        EnvironmentResource,\n        ...EnvironmentResource[]\n    ];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'EnvironmentId',
+    declaration: 'export type EnvironmentId = Branded<\'EnvironmentId\'>;',
+  },
+  {
+    name: 'EnvironmentResource',
+    declaration: 'export type EnvironmentResource = DirectoryResource;',
+  },
+  {
+    name: 'EnvironmentResourcesCheckRequest',
+    declaration: 'export interface EnvironmentResourcesCheckRequest {\n    readonly resources: readonly EnvironmentResource[];\n}',
+  },
+  {
+    name: 'EnvironmentResourcesCheckValue',
+    declaration: 'export interface EnvironmentResourcesCheckValue {\n    readonly unavailable: readonly EnvironmentResource[];\n}',
+  },
+  {
+    name: 'EnvironmentStore',
+    declaration: 'export interface EnvironmentStore {\n    get(id: EnvironmentId): Environment | undefined;\n    require(id: EnvironmentId): Environment;\n    mainDirectory(id: EnvironmentId): string;\n    setResources(id: EnvironmentId, resources: readonly EnvironmentResource[]): Promise<Environment>;\n    unavailable(resources: readonly EnvironmentResource[]): Promise<EnvironmentResource[]>;\n}',
+  },
+  {
+    name: 'EnvironmentUpdateRequest',
+    declaration: 'export interface EnvironmentUpdateRequest {\n    readonly environmentId: EnvironmentId;\n    readonly resources: readonly EnvironmentResource[];\n}',
+  },
+  {
+    name: 'EnvironmentValue',
+    declaration: 'export interface EnvironmentValue {\n    readonly environment: EnvironmentView;\n}',
+  },
+  {
+    name: 'EnvironmentView',
+    declaration: 'export interface EnvironmentView {\n    readonly environmentId: EnvironmentId;\n    readonly resources: readonly EnvironmentResource[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
   },
   {
     name: 'EpochHeader',
@@ -9100,12 +9467,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ExecHostOptionListing {\n    readonly path: string;\n    readonly root: string;\n    readonly home: string;\n    readonly crumbs: readonly ExecHostOptionDirectory[];\n    readonly directories: readonly ExecHostOptionDirectory[];\n    readonly truncated: boolean;\n}',
   },
   {
-    name: 'ExecHostOptionSelection',
-    declaration: 'export interface ExecHostOptionSelection {\n    readonly host: string;\n    readonly cwd: string;\n}',
-  },
-  {
-    name: 'ExecHostOptionState',
-    declaration: 'export interface ExecHostOptionState {\n    readonly hosts: readonly ExecHostOptionHost[];\n    readonly selection: ExecHostOptionSelection | null;\n}',
+    name: 'ExecHostOptionWorkspace',
+    declaration: 'export interface ExecHostOptionWorkspace {\n    readonly path: string;\n}',
   },
   {
     name: 'ExecHostRunner',
@@ -9185,11 +9548,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FinishReasonMap',
-    declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
+    declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n        maxTokens?: number;\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
   },
   {
     name: 'ForgeActionFailure',
     declaration: 'export interface ForgeActionFailure {\n    readonly code: \'unauthenticated\' | \'stale\' | \'failed\' | \'unknown\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'ForgeActionProvider',
+    declaration: 'export interface ForgeActionProvider {\n    markReady(ref: ChangeRequestRef, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    merge(ref: ChangeRequestRef, request: MergeRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    changeState?(ref: ChangeRequestRef, change: ChangeRequestStateChange, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    setAutoMerge?(ref: ChangeRequestRef, request: AutoMergeRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    updateBranch?(ref: ChangeRequestRef, request: BranchUpdateRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    rerunChecks?(ref: ChangeRequestRef, request: ForgeRerunRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    readonly reviewers?: ForgeReviewersProvider;\n}',
+  },
+  {
+    name: 'ForgeActionService',
+    declaration: 'export class ForgeActionService extends Service {\n    constructor(ctx: Context, private readonly core: ForgeCore);\n    async markReady(ref: ChangeRequestRef, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    async changeState(ref: ChangeRequestRef, change: ChangeRequestStateChange, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    async merge(ref: ChangeRequestRef, request: MergeRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    async setAutoMerge(ref: ChangeRequestRef, request: AutoMergeRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    async updateBranch(ref: ChangeRequestRef, request: BranchUpdateRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    async rerunChecks(ref: ChangeRequestRef, request: ForgeRerunRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    async requestReviews(ref: ChangeRequestRef, request: ForgeReviewersRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    async reviewerCandidates(ref: ChangeRequestRef, query: string, signal: AbortSignal): Promise<readonly ForgeReviewerCandidate[] | ForgeFailure>;\n}',
   },
   {
     name: 'ForgeAnchor',
@@ -9206,6 +9577,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ForgeBaseBranches',
     declaration: 'export interface ForgeBaseBranches {\n    readonly automatic: ForgeAutomaticBase | null;\n    readonly remote: readonly ForgeBaseBranch[];\n    readonly local: readonly ForgeBaseBranch[];\n}',
+  },
+  {
+    name: 'ForgeBriefsProvider',
+    declaration: 'export interface ForgeBriefsProvider {\n    fetchBriefs(refs: readonly ChangeRequestRef[], signal: AbortSignal): Promise<ReadonlyMap<ChangeRequestKey, ChangeRequestBrief | ForgeFailure>>;\n    readonly briefBatchSize?: number;\n}',
   },
   {
     name: 'ForgeChangeCommits',
@@ -9238,6 +9613,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ForgeCheckoutState',
     declaration: 'export type ForgeCheckoutState = {\n    readonly state: \'pending\';\n} | {\n    readonly state: \'none\';\n} | {\n    readonly state: \'failed\';\n    readonly message: string;\n} | {\n    readonly state: \'ready\';\n    readonly checkout: ForgeCheckout;\n};',
+  },
+  {
+    name: 'ForgeCodeProvider',
+    declaration: 'export interface ForgeCodeProvider {\n    diff(ref: ChangeRequestRef, headSha: string, signal: AbortSignal, base?: string): Promise<string | ForgeFailure>;\n    fileText(ref: ChangeRequestRef, commit: string, path: string, signal: AbortSignal): Promise<string | ForgeFailure>;\n    fileUrl(ref: ChangeRequestRef, commit: string, path: string): string;\n    mergeBase?(ref: ChangeRequestRef, base: string, head: string, signal: AbortSignal): Promise<string | ForgeFailure>;\n    readonly history?: ForgeHistoryProvider;\n}',
+  },
+  {
+    name: 'ForgeCodeService',
+    declaration: 'export class ForgeCodeService extends Service {\n    constructor(ctx: Context, private readonly core: ForgeCore);\n    async diff(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<string | ForgeFailure>;\n    async commits(ref: ChangeRequestRef, signal: AbortSignal): Promise<ForgeCommitList | ForgeFailure | undefined>;\n    async compare(ref: ChangeRequestRef, base: string, head: string, signal: AbortSignal): Promise<string | ForgeFailure>;\n    async mergeBase(ref: ChangeRequestRef, base: string, head: string, signal: AbortSignal): Promise<string | ForgeFailure>;\n    async fileText(ref: ChangeRequestRef, commit: string, path: string, signal: AbortSignal): Promise<string | ForgeFailure>;\n    fileUrl(ref: ChangeRequestRef, commit: string, path: string): string;\n}',
   },
   {
     name: 'ForgeCommandArguments',
@@ -9280,6 +9663,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ForgeCommitsUpTo {\n    readonly upTo: string;\n}',
   },
   {
+    name: 'ForgeCore',
+    declaration: 'export class ForgeCore {\n    readonly providers;\n    readonly watches;\n    constructor(private readonly ctx: Context, readonly config: Required<Config>);\n    async stop(reason: Error): Promise<void>;\n    refresh(ref: ChangeRequestRef, options: ChangeRequestWatchOptions = {}): void;\n    open(ref: ChangeRequestRef, timing: WatchTiming): Watch;\n    close(watch: Watch): void;\n    staleRead(ref: ChangeRequestRef, headSha: string, code: ForgeFailure[\'code\']): void;\n    async act<A>(ref: ChangeRequestRef, signal: AbortSignal, pick: (provider: ForgeProvider) => A | undefined, missing: string, run: (action: A, signal: AbortSignal) => Promise<ForgeActionFailure | undefined>): Promise<ForgeActionFailure | undefined>;\n    provider(forge: string): ForgeProvider;\n    providersChanged(ctx: Context, forge: string): void;\n    reviewChanged(ctx: Context, ref: ChangeRequestRef, change: ForgeReviewChange): void;\n    registration(forge: string): Registration;\n    async invoke<T>(registration: Registration, signal: AbortSignal, action: (provider: ForgeProvider, signal: AbortSignal) => Promise<T>): Promise<T>;\n    missing(forge: string): ForgeFailure;\n    schedule(): void;\n    settle(ctx: Context, watch: Watch, outcome: Outcome, refreshAt: number | undefined): void;\n}',
+  },
+  {
     name: 'ForgeDescription',
     declaration: 'export interface ForgeDescription {\n    readonly forge: string;\n    readonly label: string;\n    readonly changeRequestNoun: ChangeRequestNoun;\n}',
   },
@@ -9296,6 +9683,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ForgeDiffStatus = \'added\' | \'deleted\' | \'modified\' | \'renamed\';',
   },
   {
+    name: 'ForgeDiscussionProvider',
+    declaration: 'export interface ForgeDiscussionProvider {\n    readDescription?(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestDescription | ForgeFailure>;\n    readActivity?(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestActivity | ForgeFailure>;\n    addComment?(ref: ChangeRequestRef, body: string, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n}',
+  },
+  {
+    name: 'ForgeDiscussionService',
+    declaration: 'export class ForgeDiscussionService extends Service {\n    constructor(ctx: Context, private readonly core: ForgeCore);\n    async readDescription(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestDescription | ForgeFailure>;\n    async readActivity(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestActivity | ForgeFailure>;\n    async addComment(ref: ChangeRequestRef, body: string, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n}',
+  },
+  {
     name: 'ForgeExtensionState',
     declaration: 'export interface ForgeExtensionState {\n    readonly lenses: readonly ForgeRegisteredLens[];\n    readonly maxAnnotationsPerFile: number;\n}',
   },
@@ -9306,6 +9701,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ForgeFileLayer',
     declaration: 'export type ForgeFileLayer = \'interface\' | \'implementation\' | \'test\';',
+  },
+  {
+    name: 'ForgeHistoryProvider',
+    declaration: 'export interface ForgeHistoryProvider {\n    commits(ref: ChangeRequestRef, signal: AbortSignal): Promise<ForgeCommitList | ForgeFailure>;\n    compare(ref: ChangeRequestRef, base: string, head: string, signal: AbortSignal): Promise<string | ForgeFailure>;\n}',
   },
   {
     name: 'ForgeLens',
@@ -9380,10 +9779,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ForgeLocalWriteResult {\n    readonly undo: string | null;\n}',
   },
   {
-    name: 'ForgeMissingWorktree',
-    declaration: 'export interface ForgeMissingWorktree {\n    readonly branchExists: boolean | null;\n}',
-  },
-  {
     name: 'ForgePanelChangeRequest',
     declaration: 'export interface ForgePanelChangeRequest extends SessionChangeRequest {\n    readonly forge: ForgeDescription | null;\n    readonly snapshot: ChangeRequestSnapshot | null;\n    readonly reviewRevision: number;\n}',
   },
@@ -9393,7 +9788,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ForgePanelWorktree',
-    declaration: 'export interface ForgePanelWorktree {\n    readonly editable: boolean;\n    readonly blocker: ForgeWorktreeBlocker | null;\n    readonly namePrefix: string;\n    readonly request: ForgeWorktreeRequest | null;\n    readonly created: ForgeSessionWorktree | null;\n    readonly creation: ForgeWorktreeCreation | null;\n    readonly failure: ForgeWorktreeFailure | null;\n    readonly missing: ForgeMissingWorktree | null;\n    readonly restoration: ForgeWorktreeRestoration | null;\n    readonly waiting: ForgeWorktreeWaiting | null;\n}',
+    declaration: 'export interface ForgePanelWorktree {\n    readonly created: SessionWorktree | null;\n    readonly missing: MissingSessionWorktree | null;\n    readonly restoration: SessionWorktreeRestoration | null;\n}',
   },
   {
     name: 'ForgePendingReview',
@@ -9401,7 +9796,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ForgeProvider',
-    declaration: 'export interface ForgeProvider {\n    readonly forge: string;\n    readonly hosts: readonly string[];\n    readonly label: string;\n    readonly changeRequestNoun: ChangeRequestNoun;\n    readonly viewer?: ForgeViewerCapability;\n    listForViewer?(query: ForgeViewerQuery, signal: AbortSignal): Promise<ForgeViewerList | ForgeFailure>;\n    countForViewer?(host: string, signal: AbortSignal): Promise<ReadonlyMap<ForgeViewerFilter, number> | ForgeFailure>;\n    readDescription?(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestDescription | ForgeFailure>;\n    readActivity?(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestActivity | ForgeFailure>;\n    addComment?(ref: ChangeRequestRef, body: string, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    submitReview?(ref: ChangeRequestRef, request: ForgeReviewRequest, signal: AbortSignal): Promise<ForgeReviewResult>;\n    readReview?(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeReviewData | ForgeFailure>;\n    writeReview?(ref: ChangeRequestRef, write: ForgeReviewWrite, signal: AbortSignal): Promise<ForgeReviewWriteResult>;\n    repositoryFromRemote(url: string): ForgeRepository | undefined;\n    changeRequestFromUrl(url: string): ChangeRequestRef | undefined;\n    changeRequestUrl(ref: ChangeRequestRef): string;\n    fetch(refs: readonly ChangeRequestRef[], signal: AbortSignal): Promise<ReadonlyMap<ChangeRequestKey, ChangeRequestSnapshot | ForgeFailure>>;\n    fetchBrie /* …truncated — full shape in source */',
+    declaration: 'export interface ForgeProvider extends ForgeDescription {\n    readonly forge: string;\n    readonly hosts: readonly string[];\n    readonly status: ForgeStatusProvider;\n    readonly actions: ForgeActionProvider;\n    readonly code: ForgeCodeProvider;\n    readonly review?: ForgeReviewProvider;\n    readonly discussion?: ForgeDiscussionProvider;\n    readonly viewer?: ForgeViewerProvider;\n    repositoryFromRemote(url: string): ForgeRepository | undefined;\n    changeRequestFromUrl(url: string): ChangeRequestRef | undefined;\n    changeRequestUrl(ref: ChangeRequestRef): string;\n    findByHead(repository: ForgeRepository, branch: string, signal: AbortSignal): Promise<readonly ChangeRequestRef[] | ForgeFailure>;\n    readiness(host: string, signal: AbortSignal): Promise<ForgeReadiness>;\n}',
   },
   {
     name: 'ForgeProviderHosts',
@@ -9422,14 +9817,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ForgeRegistrationHandle',
     declaration: 'export interface ForgeRegistrationHandle {\n    (): Promise<void>;\n    replace(provider: ForgeProvider): void;\n}',
-  },
-  {
-    name: 'ForgeRemoteBranches',
-    declaration: 'export interface ForgeRemoteBranches {\n    readonly name: string;\n    readonly repository: string | null;\n    readonly branches: readonly ForgeBaseBranch[];\n}',
-  },
-  {
-    name: 'ForgeRemoteDefault',
-    declaration: 'export interface ForgeRemoteDefault extends ForgeBaseBranch {\n    readonly remote: string;\n}',
   },
   {
     name: 'ForgeRepository',
@@ -9464,6 +9851,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ForgeReviewerCandidate {\n    readonly login: string;\n    readonly name: string | null;\n    readonly avatarUrl: string | null;\n    readonly suggested: boolean;\n}',
   },
   {
+    name: 'ForgeReviewersProvider',
+    declaration: 'export interface ForgeReviewersProvider {\n    requestReviews(ref: ChangeRequestRef, request: ForgeReviewersRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n    reviewerCandidates(ref: ChangeRequestRef, query: string, signal: AbortSignal): Promise<readonly ForgeReviewerCandidate[] | ForgeFailure>;\n}',
+  },
+  {
     name: 'ForgeReviewersRequest',
     declaration: 'export interface ForgeReviewersRequest {\n    readonly reviewers: readonly Pick<ChangeRequestReviewer, \'kind\' | \'login\'>[];\n}',
   },
@@ -9488,6 +9879,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ForgeReviewList {\n    readonly items: readonly ChangeRequestSummary[] | null;\n    readonly total: number;\n    readonly fetchedAt: number | null;\n    readonly failure: ForgeFailure | null;\n}',
   },
   {
+    name: 'ForgeReviewProvider',
+    declaration: 'export interface ForgeReviewProvider {\n    read?(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeReviewData | ForgeFailure>;\n    write?(ref: ChangeRequestRef, write: ForgeReviewWrite, signal: AbortSignal): Promise<ForgeReviewWriteResult>;\n    submit?(ref: ChangeRequestRef, request: ForgeReviewRequest, signal: AbortSignal): Promise<ForgeReviewResult>;\n    readonly viewed?: ForgeViewedProvider;\n}',
+  },
+  {
     name: 'ForgeReviewQuery',
     declaration: 'export interface ForgeReviewQuery {\n    readonly repository: ForgeReviewRepository | null;\n    readonly states: readonly ChangeRequestState[];\n    readonly order: ForgeViewerOrder;\n    readonly author: string | null;\n}',
   },
@@ -9504,6 +9899,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ForgeReviewResult = {\n    readonly ok: true;\n    readonly url: string;\n} | {\n    readonly ok: false;\n    readonly code: \'unsupported\' | \'stale\' | \'failed\' | \'unknown\';\n    readonly message: string;\n};',
   },
   {
+    name: 'ForgeReviewService',
+    declaration: 'export class ForgeReviewService extends Service {\n    constructor(ctx: Context, private readonly core: ForgeCore);\n    async read(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeReviewData | ForgeFailure>;\n    async write(ref: ChangeRequestRef, write: ForgeReviewWrite, signal: AbortSignal): Promise<ForgeReviewWriteResult>;\n    async submit(ref: ChangeRequestRef, request: ForgeReviewRequest, signal: AbortSignal): Promise<ForgeReviewResult>;\n    async viewedFiles(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeViewedFiles | ForgeFailure | undefined>;\n    async setViewed(ref: ChangeRequestRef, request: ForgeViewedRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n}',
+  },
+  {
     name: 'ForgeReviewThread',
     declaration: 'export interface ForgeReviewThread {\n    readonly id: ForgeThreadId;\n    readonly path: string;\n    readonly side: \'L\' | \'R\';\n    readonly subject: \'line\' | \'file\';\n    readonly current: ForgeAnchor | null;\n    readonly original: ForgeAnchor | null;\n    readonly diffHunk: string | null;\n    readonly resolved: boolean;\n    readonly viewerCanReply: boolean;\n    readonly viewerCanResolve: boolean;\n    readonly comments: readonly ForgeReviewComment[];\n}',
   },
@@ -9516,8 +9915,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ForgeReviewWriteResult = {\n    readonly ok: true;\n} | {\n    readonly ok: false;\n    readonly code: \'unsupported\' | \'stale\' | \'failed\' | \'unknown\';\n    readonly message: string;\n};',
   },
   {
-    name: 'ForgeSessionWorktree',
-    declaration: 'export interface ForgeSessionWorktree {\n    readonly path: string;\n    readonly branch: string;\n    readonly from: string | null;\n    readonly baseCommit: string;\n    readonly repositoryRoot: string;\n}',
+    name: 'ForgeStatusProvider',
+    declaration: 'export interface ForgeStatusProvider {\n    fetch(refs: readonly ChangeRequestRef[], signal: AbortSignal): Promise<ReadonlyMap<ChangeRequestKey, ChangeRequestSnapshot | ForgeFailure>>;\n    readonly snapshotBatchSize?: number;\n    readonly briefs?: ForgeBriefsProvider;\n    fetchChecks?(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestSnapshot | ForgeFailure>;\n}',
+  },
+  {
+    name: 'ForgeStatusService',
+    declaration: 'export class ForgeStatusService extends Service {\n    constructor(ctx: Context, private readonly core: ForgeCore);\n    watch(ref: ChangeRequestRef, listener: ChangeRequestListener, options: ChangeRequestWatchOptions = {}): () => void;\n    watchBrief(ref: ChangeRequestRef, listener: ChangeRequestBriefListener, known?: ChangeRequestKnownState): () => void;\n    latest(ref: ChangeRequestRef): ChangeRequestUpdate | undefined;\n    refresh(ref: ChangeRequestRef, options: ChangeRequestWatchOptions = {}): void;\n    expectChange(ref: ChangeRequestRef): void;\n    async fetchChecks(ref: ChangeRequestRef, signal: AbortSignal): Promise<ChangeRequestSnapshot | ForgeFailure>;\n}',
   },
   {
     name: 'ForgeThreadId',
@@ -9526,6 +9929,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ForgeViewedFiles',
     declaration: 'export interface ForgeViewedFiles {\n    readonly headSha: string;\n    readonly files: Readonly<Record<string, ForgeViewedState>>;\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'ForgeViewedProvider',
+    declaration: 'export interface ForgeViewedProvider {\n    viewedFiles(ref: ChangeRequestRef, headSha: string, signal: AbortSignal): Promise<ForgeViewedFiles | ForgeFailure>;\n    setViewed(ref: ChangeRequestRef, request: ForgeViewedRequest, signal: AbortSignal): Promise<ForgeActionFailure | undefined>;\n}',
   },
   {
     name: 'ForgeViewedRequest',
@@ -9552,40 +9959,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ForgeViewerOrder = \'updated\' | \'newest\' | \'oldest\';',
   },
   {
+    name: 'ForgeViewerProvider',
+    declaration: 'export interface ForgeViewerProvider extends ForgeViewerCapability {\n    list(query: ForgeViewerQuery, signal: AbortSignal): Promise<ForgeViewerList | ForgeFailure>;\n    count(host: string, signal: AbortSignal): Promise<ReadonlyMap<ForgeViewerFilter, number> | ForgeFailure>;\n}',
+  },
+  {
     name: 'ForgeViewerQuery',
     declaration: 'export interface ForgeViewerQuery {\n    readonly host: string;\n    readonly filter: ForgeViewerFilter;\n    readonly repository: Pick<ForgeRepository, \'owner\' | \'name\'> | null;\n    readonly limit: number;\n    readonly state: ChangeRequestState;\n    readonly order: ForgeViewerOrder;\n    readonly author: string | null;\n}',
   },
   {
+    name: 'ForgeViewerService',
+    declaration: 'export class ForgeViewerService extends Service {\n    constructor(ctx: Context, private readonly core: ForgeCore);\n    sources(): ForgeViewerSource[];\n    async list(forge: string, query: ForgeViewerQuery, signal: AbortSignal): Promise<ForgeViewerList | ForgeFailure>;\n    async count(forge: string, host: string, signal: AbortSignal): Promise<ReadonlyMap<ForgeViewerFilter, number> | ForgeFailure>;\n}',
+  },
+  {
     name: 'ForgeViewerSource',
     declaration: 'export interface ForgeViewerSource extends ForgeViewerCapability {\n    readonly forge: string;\n}',
-  },
-  {
-    name: 'ForgeWorktreeBases',
-    declaration: 'export interface ForgeWorktreeBases {\n    readonly current: ForgeBaseBranch | null;\n    readonly defaults: readonly ForgeRemoteDefault[];\n    readonly local: readonly ForgeBaseBranch[];\n    readonly remotes: readonly ForgeRemoteBranches[];\n}',
-  },
-  {
-    name: 'ForgeWorktreeBlocker',
-    declaration: 'export type ForgeWorktreeBlocker = \'not-git\' | \'outside-writable-root\' | \'read-only\';',
-  },
-  {
-    name: 'ForgeWorktreeCreation',
-    declaration: 'export interface ForgeWorktreeCreation {\n    readonly phase: \'fetch\' | \'prepare\' | \'checkout\';\n    readonly branch: string;\n    readonly from: string | null;\n    readonly fetch: boolean;\n    readonly held: boolean;\n}',
-  },
-  {
-    name: 'ForgeWorktreeFailure',
-    declaration: 'export interface ForgeWorktreeFailure {\n    readonly branch: string | null;\n    readonly from: string | null;\n    readonly fetch: boolean;\n    readonly phase: \'fetch\' | \'prepare\' | \'checkout\';\n    readonly message: string;\n    readonly exists: boolean;\n}',
-  },
-  {
-    name: 'ForgeWorktreeRequest',
-    declaration: 'export interface ForgeWorktreeRequest {\n    readonly from: string | null;\n    readonly name: string | null;\n}',
-  },
-  {
-    name: 'ForgeWorktreeRestoration',
-    declaration: 'export interface ForgeWorktreeRestoration {\n    readonly phase: \'prepare\' | \'checkout\';\n}',
-  },
-  {
-    name: 'ForgeWorktreeWaiting',
-    declaration: 'export type ForgeWorktreeWaiting = \'creation\' | \'restoration\';',
   },
   {
     name: 'ForkCut',
@@ -9785,7 +10172,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageAttachmentRef',
-    declaration: 'export interface ImageAttachmentRef {\n    attachmentId: AttachmentId;\n    mediaType: ImageMediaType;\n    bytes: number;\n    width: number;\n    height: number;\n    name?: string;\n    originalDimensions?: {\n        width: number;\n        height: number;\n    };\n}',
+    declaration: 'export interface ImageAttachmentRef {\n    attachmentId: AttachmentId;\n    mediaType: ImageMediaType;\n    bytes: number;\n    width: number;\n    height: number;\n    coordinateSpace?: {\n        width: number;\n        height: number;\n    };\n    name?: string;\n    originalDimensions?: {\n        width: number;\n        height: number;\n    };\n}',
   },
   {
     name: 'ImageBlock',
@@ -10077,7 +10464,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImportSourceKind',
-    declaration: 'export type ImportSourceKind = \'codex\' | \'claude-code\' | \'kimi-code\' | \'zcode\';',
+    declaration: 'export type ImportSourceKind = \'codex\' | \'claude-code\' | \'kimi-code\' | \'zcode\' | \'antigravity\';',
   },
   {
     name: 'ImProvisioned',
@@ -10293,7 +10680,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'JobEvent',
-    declaration: 'export type JobEvent = {\n    readonly type: \'registered\' | \'progress\' | \'stopping\' | \'removed\';\n    readonly job: JobView;\n} | {\n    readonly type: \'settled\';\n    readonly job: JobView;\n    readonly cause: JobSettleCause;\n    readonly awaited: boolean;\n} | {\n    readonly type: \'output\';\n    readonly id: JobId;\n    readonly owner?: SessionId;\n    readonly total: number;\n};',
+    declaration: 'export type JobEvent = {\n    readonly type: \'registered\' | \'progress\' | \'stopping\' | \'detached\' | \'removed\';\n    readonly job: JobView;\n} | {\n    readonly type: \'settled\';\n    readonly job: JobView;\n    readonly cause: JobSettleCause;\n    readonly awaited: boolean;\n} | {\n    readonly type: \'output\';\n    readonly id: JobId;\n    readonly owner?: SessionId;\n    readonly total: number;\n};',
   },
   {
     name: 'JobEventFilter',
@@ -10377,7 +10764,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'JobSpec',
-    declaration: 'export interface JobSpec {\n    kind: JobKind;\n    label: string;\n    owner?: SessionId;\n    toolCall?: JobToolCall;\n    outputLimitBytes?: number;\n    output?: readonly JobOutputSource[];\n    run(job: JobHandle): JobHooks;\n}',
+    declaration: 'export interface JobSpec {\n    kind: JobKind;\n    label: string;\n    description?: string;\n    owner?: SessionId;\n    toolCall?: JobToolCall;\n    attached?: boolean;\n    outputLimitBytes?: number;\n    output?: readonly JobOutputSource[];\n    run(job: JobHandle): JobHooks;\n}',
   },
   {
     name: 'JobStatus',
@@ -10389,7 +10776,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'JobView',
-    declaration: 'export interface JobView {\n    readonly id: JobId;\n    readonly kind: string;\n    readonly label: string;\n    readonly owner?: SessionId;\n    readonly outputLimitBytes?: number;\n    readonly status: JobStatus;\n    readonly progress?: string;\n    readonly detail?: string;\n    readonly exitCode?: number;\n    readonly startedAt: number;\n    readonly finishedAt?: number;\n    readonly output: {\n        readonly total: number;\n        readonly earliest: number;\n        readonly spillPaths?: readonly string[];\n    };\n}',
+    declaration: 'export interface JobView {\n    readonly id: JobId;\n    readonly kind: string;\n    readonly label: string;\n    readonly description?: string;\n    readonly owner?: SessionId;\n    readonly outputLimitBytes?: number;\n    readonly status: JobStatus;\n    readonly attached?: true;\n    readonly progress?: string;\n    readonly detail?: string;\n    readonly exitCode?: number;\n    readonly startedAt: number;\n    readonly finishedAt?: number;\n    readonly output: {\n        readonly total: number;\n        readonly earliest: number;\n        readonly spillPaths?: readonly string[];\n    };\n}',
   },
   {
     name: 'JsonSchemaNode',
@@ -10465,7 +10852,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmFailure',
-    declaration: 'export interface LlmFailure {\n    readonly message: string;\n    readonly code: string;\n    readonly status?: number;\n    readonly providerRetryAfterMs?: number;\n    readonly requestId?: ProviderRequestId;\n    readonly offloadImages?: number;\n}',
+    declaration: 'export interface LlmFailure {\n    readonly message: string;\n    readonly code: string;\n    readonly status?: number;\n    readonly providerRetryAfterMs?: number;\n    readonly requestId?: ProviderRequestId;\n    readonly traceId?: ProviderTraceId;\n    readonly offloadImages?: number;\n}',
   },
   {
     name: 'LlmImageRequestPrice',
@@ -10526,6 +10913,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LlmRuntime',
     declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async isModelInCatalog(provider: string, model: string): Promise<boolean>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallCo /* …truncated — full shape in source */',
+  },
+  {
+    name: 'LlmTranslationSpec',
+    declaration: 'export interface LlmTranslationSpec extends TranslationSpecFields {\n    readonly provider: \'llm\';\n    readonly sessionId: SessionId;\n}',
   },
   {
     name: 'LocalAtInput',
@@ -10860,6 +11251,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n}',
   },
   {
+    name: 'MissingSessionWorktree',
+    declaration: 'export interface MissingSessionWorktree {\n    readonly branchExists: boolean | null;\n}',
+  },
+  {
     name: 'ModDefinition',
     declaration: 'export interface ModDefinition {\n    readonly name: string;\n    readonly version?: string;\n    readonly root?: string;\n    readonly options?: PluginOptions;\n    readonly register: ModRegister;\n}',
   },
@@ -10869,7 +11264,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalog',
-    declaration: 'export interface ModelCatalog {\n    readonly default: ModelCatalogSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
+    declaration: 'export interface ModelCatalog {\n    readonly default: ModelCatalogSelection;\n    readonly auxiliarySlots?: readonly AuxiliarySlotDescriptor[];\n    readonly auxiliaryAutomatic?: ModelCatalogSelection | \'primary\' | null;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
   },
   {
     name: 'ModelCatalogFailure',
@@ -10946,10 +11341,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NpmFileSource',
     declaration: 'export type NpmFileSource = \'jsdelivr\' | \'unpkg\' | \'npmmirror\';',
-  },
-  {
-    name: 'ObjectJsonSchema',
-    declaration: 'export type ObjectJsonSchema = JsonSchemaNode & {\n    type: \'object\';\n};',
   },
   {
     name: 'OfficeConversionFormat',
@@ -11056,6 +11447,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type OTelEventScalar = string | number | boolean;',
   },
   {
+    name: 'Outcome',
+    declaration: 'export type Outcome = {\n    readonly snapshot: ChangeRequestSnapshot;\n} | {\n    readonly brief: ChangeRequestBrief;\n} | {\n    readonly failure: ForgeFailure;\n    readonly level: StatusLevel;\n};',
+  },
+  {
     name: 'OwnerIdentityRequest',
     declaration: 'export interface OwnerIdentityRequest {\n    readonly relay?: string;\n}',
   },
@@ -11082,14 +11477,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PackageResult',
     declaration: 'export interface PackageResult {\n    exitCode: number;\n    output: string;\n    truncated: boolean;\n    logPath: string;\n    kind?: PluginInstallFailureKind;\n    timedOut?: boolean;\n    incompatible?: IncompatiblePlugin[];\n    unmet?: \'unexpected-package\' | \'not-bundle\';\n}',
-  },
-  {
-    name: 'PaidTranslationProvider',
-    declaration: 'export type PaidTranslationProvider = \'deepseek-account\' | \'deepseek-official\';',
-  },
-  {
-    name: 'PaidTranslationSpec',
-    declaration: 'export interface PaidTranslationSpec extends TranslationSpecFields {\n    readonly provider: PaidTranslationProvider;\n    readonly sessionId: SessionId;\n}',
   },
   {
     name: 'PairingDecision',
@@ -11169,7 +11556,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PiAiCompatProfile',
-    declaration: 'export interface PiAiCompatProfile {\n    supportsStore?: boolean;\n    supportsDeveloperRole?: boolean;\n    supportsReasoningEffort?: boolean;\n    supportsUsageInStreaming?: boolean;\n    supportsFinishReason?: boolean;\n    maxTokensField?: NonNullable<OpenAICompletionsCompat[\'maxTokensField\']>;\n    requiresToolResultName?: boolean;\n    requiresAssistantAfterToolResult?: boolean;\n    requiresNonNullAssistantContent?: boolean;\n    requiresToolsWithToolHistory?: boolean;\n    requiresThinkingAsText?: boolean;\n    requiresReasoningContentOnAssistantMessages?: boolean;\n    thinkingFormat?: PiAiThinkingFormat;\n    chatTemplateKwargs?: Record<string, PiAiChatTemplateKwarg>;\n    chatTemplateArgs?: Record<string, PiAiChatTemplateKwarg>;\n    supportsThinkingTokenBudget?: boolean;\n    thinkingTokenBudgetField?: PiAiThinkingTokenBudgetField;\n    vllmPriority?: number;\n    supportsMaxOutputTokens?: boolean;\n    supportsStrictMode?: boolean;\n    cacheControlFormat?: NonNullable<OpenAICompletionsCompat[\'cacheControlFormat\']>;\n    promptCacheKeyMode?: PiAiPromptCacheKeyMode;\n    supportsLongCacheRetention?: boolean;\n    supportsEagerToolInputStreaming?: boolean;\n    supportsCacheControlOnTools?: boolean;\n    supportsTemperature?: boolean;\n    forceAdaptiveThinking?: boolean;\n    allowEmptySignature?: boolean;\n    supportsStrictTools?: boolean;\n    supportsMessageThreads?: boolean;\n    supportsMidConvoSystemMessages?: boolean;\n    supportsMidConvoToolChanges?: boolean;\n}',
+    declaration: 'export interface PiAiCompatProfile {\n    supportsStore?: boolean;\n    supportsDeveloperRole?: boolean;\n    supportsReasoningEffort?: boolean;\n    supportsUsageInStreaming?: boolean;\n    supportsFinishReason?: boolean;\n    maxTokensField?: NonNullable<OpenAICompletionsCompat[\'maxTokensField\']>;\n    requiresToolResultName?: boolean;\n    requiresAssistantAfterToolResult?: boolean;\n    requiresNonNullAssistantContent?: boolean;\n    requiresToolsWithToolHistory?: boolean;\n    requiresThinkingAsText?: boolean;\n    requiresReasoningContentOnAssistantMessages?: boolean;\n    thinkingFormat?: PiAiThinkingFormat;\n    chatTemplateKwargs?: Record<string, PiAiChatTemplateKwarg>;\n    chatTemplateArgs?: Record<string, PiAiChatTemplateKwarg>;\n    supportsThinkingTokenBudget?: boolean;\n    thinkingTokenBudgetField?: PiAiThinkingTokenBudgetField;\n    vllmPriority?: number;\n    supportsMaxOutputTokens?: boolean;\n    supportsStrictMode?: boolean;\n    thinkingConfig?: PiAiGoogleThinkingConfig;\n    requiresToolCallId?: boolean;\n    cacheControlFormat?: NonNullable<OpenAICompletionsCompat[\'cacheControlFormat\']>;\n    promptCacheKeyMode?: PiAiPromptCacheKeyMode;\n    supportsLongCacheRetention?: boolean;\n    supportsEagerToolInputStreaming?: boolean;\n    supportsCacheControlOnTools?: boolean;\n    supportsTemperature?: boolean;\n    forceAdaptiveThinking?: boolean;\n    allowEmptySignature?: boolean;\n    supportsStrictTools?: boolean;\n    supportsMessageThreads?: boolean;\n    supportsMidConvoSystemMessage /* …truncated — full shape in source */',
+  },
+  {
+    name: 'PiAiGoogleThinkingConfig',
+    declaration: 'export type PiAiGoogleThinkingConfig = NonNullable<GoogleCompat[\'thinkingConfig\']>;',
   },
   {
     name: 'PiAiModality',
@@ -11348,6 +11739,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
   },
   {
+    name: 'PresetDisplaySource',
+    declaration: 'export interface PresetDisplaySource {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n}',
+  },
+  {
     name: 'PresetOption',
     declaration: 'export interface PresetOption {\n    value: string;\n    name: string;\n    description?: string;\n}',
   },
@@ -11468,6 +11863,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ProviderRequestId = Branded<\'ProviderRequestId\'>;',
   },
   {
+    name: 'ProviderTraceId',
+    declaration: 'export type ProviderTraceId = Branded<\'ProviderTraceId\'>;',
+  },
+  {
     name: 'PrunedEntry',
     declaration: 'export interface PrunedEntry {\n    readonly originalSeq: SessionSeq;\n    readonly replacementSeq: SessionSeq;\n    readonly callId: ToolCallId;\n    readonly charsBefore: number;\n    readonly charsAfter: number;\n}',
   },
@@ -11581,7 +11980,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RecommendationDetails',
-    declaration: 'export type RecommendationDetails = {\n    readonly status: \'available\';\n    readonly title: LocalizedText;\n    readonly description: LocalizedText;\n    readonly enabled: boolean;\n    readonly connector?: true;\n} | {\n    readonly status: \'installable\';\n    readonly title: LocalizedText;\n    readonly description: LocalizedText;\n} | {\n    readonly status: \'refused\';\n    readonly reason: \'unknown\' | \'unavailable\' | \'not-live-root\' | \'closing\';\n};',
+    declaration: 'export type RecommendationDetails = {\n    readonly status: \'available\';\n    readonly title: LocalizedText;\n    readonly description: LocalizedText;\n    readonly icon?: string | undefined;\n    readonly enabled: boolean;\n    readonly connector?: true;\n} | {\n    readonly status: \'installable\';\n    readonly title: LocalizedText;\n    readonly description: LocalizedText;\n    readonly icon: string;\n} | {\n    readonly status: \'refused\';\n    readonly reason: \'unknown\' | \'unavailable\' | \'not-live-root\' | \'closing\';\n};',
   },
   {
     name: 'ReconnectConfig',
@@ -11598,6 +11997,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RedactedSecret',
     declaration: 'export interface RedactedSecret {\n    path: string[];\n    set: boolean;\n}',
+  },
+  {
+    name: 'Registration',
+    declaration: 'export interface Registration {\n    readonly provider: ForgeProvider;\n    readonly lifetime: AbortController;\n    readonly pending: Set<Promise<void>>;\n}',
   },
   {
     name: 'Registry',
@@ -11744,8 +12147,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RequestContext {\n    provider: string;\n    model: string;\n    contextWindow?: number;\n    systemPromptUpdate?: SystemPromptUpdate;\n}',
   },
   {
-    name: 'RequestErrorAction',
-    declaration: 'export type RequestErrorAction = {\n    kind: \'retry\';\n} | undefined;',
+    name: 'RequestFinishAction',
+    declaration: 'export type RequestFinishAction = {\n    kind: \'retry\';\n    beforeResend?: () => Promise<void>;\n} | undefined;',
+  },
+  {
+    name: 'RequestFinishPayload',
+    declaration: 'export interface RequestFinishPayload {\n    agent: Agent;\n    turn: number;\n    step: number;\n    attemptId: LlmAttemptId;\n    config: Readonly<LlmCallConfig>;\n    reason: FinishReason;\n    usage?: Readonly<TokenUsage>;\n    startTime: number;\n    endTime: number;\n    retryPolicy: ResolvedRetryPolicy | undefined;\n    signal: AbortSignal;\n}',
   },
   {
     name: 'RequestHeaderReason',
@@ -11809,7 +12216,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResumeAgentOptions',
-    declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
+    declaration: 'export interface ResumeAgentOptions extends AgentStartOptions {\n    readonly resumeSessionId: SessionId;\n}',
   },
   {
     name: 'RetryPolicyConfig',
@@ -11861,7 +12268,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SandboxPolicyRequest',
-    declaration: 'export interface SandboxPolicyRequest {\n    session?: Session;\n    mode?: SandboxMode;\n}',
+    declaration: 'export interface SandboxPolicyRequest {\n    session?: Session;\n    mode?: SandboxMode;\n    parent?: symbol;\n}',
   },
   {
     name: 'SandboxRunner',
@@ -11973,7 +12380,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleSessionCreateSpec',
-    declaration: 'export interface ScheduleSessionCreateSpec {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n}',
+    declaration: 'export interface ScheduleSessionCreateSpec {\n    readonly workspaceId?: WorkspaceId;\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n}',
   },
   {
     name: 'ScheduleTarget',
@@ -12184,6 +12591,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionDataWriteOptions {\n    readonly mode: \'write\';\n    readonly signal?: AbortSignal;\n}',
   },
   {
+    name: 'SessionDeletionRequest',
+    declaration: 'export interface SessionDeletionRequest {\n    readonly sessionIds: readonly SessionId[];\n}',
+  },
+  {
+    name: 'SessionDeletionReservation',
+    declaration: 'export interface SessionDeletionReservation extends AsyncDisposable {\n    delete(): Promise<void>;\n    release(): Promise<void>;\n}',
+  },
+  {
     name: 'SessionEndInput',
     declaration: 'export interface SessionEndInput {\n    reason: \'clear\' | \'logout\' | \'prompt_input_exit\' | \'resume\' | \'other\';\n    sessionId: string;\n}',
   },
@@ -12301,7 +12716,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionForkOptions',
-    declaration: 'export interface SessionForkOptions {\n    readonly at: SessionSeq;\n    readonly meta?: SessionForkMeta;\n}',
+    declaration: 'export interface SessionForkOptions {\n    readonly at: SessionSeq;\n    readonly meta?: SessionForkMeta;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'SessionForkRequest',
@@ -12452,8 +12867,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SessionPendingInput = \'approval\' | \'question\' | \'other\';',
   },
   {
+    name: 'SessionPersistenceCapabilities',
+    declaration: 'export interface SessionPersistenceCapabilities {\n    readonly delete: boolean;\n}',
+  },
+  {
     name: 'SessionPersistenceCreateOptions',
     declaration: 'export interface SessionPersistenceCreateOptions {\n    readonly signal?: AbortSignal;\n    readonly inheritedEventCount?: SessionLogOffset;\n    readonly parentSource?: {\n        readonly sessionId: SessionId;\n        readonly endSeq: SessionLogOffset;\n        readonly continuation: readonly SessionEvent[];\n    };\n}',
+  },
+  {
+    name: 'SessionPersistenceId',
+    declaration: 'export type SessionPersistenceId = Branded<\'SessionPersistenceId\'>;',
   },
   {
     name: 'SessionPersistenceListOptions',
@@ -12462,6 +12885,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionPersistenceOpenOptions',
     declaration: 'export interface SessionPersistenceOpenOptions {\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'SessionPersistenceReserveDeletionOptions',
+    declaration: 'export interface SessionPersistenceReserveDeletionOptions {\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'SessionPersistenceRevision',
@@ -12596,6 +13023,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionResultRange {\n    from?: number;\n    to?: number;\n}',
   },
   {
+    name: 'SessionResumeQueueRequest',
+    declaration: 'export interface SessionResumeQueueRequest {\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'SessionResumeQueueValue',
+    declaration: 'export interface SessionResumeQueueValue {\n    readonly accepted: true;\n}',
+  },
+  {
+    name: 'SessionSearchArchived',
+    declaration: 'export type SessionSearchArchived = \'exclude\' | \'include\' | \'only\';',
+  },
+  {
+    name: 'SessionSearchCapabilities',
+    declaration: 'export interface SessionSearchCapabilities {\n    readonly enabled: boolean;\n    readonly indexedFields: readonly SessionSearchField[];\n    readonly maxLimit: number;\n}',
+  },
+  {
     name: 'SessionSearchCursor',
     declaration: 'export type SessionSearchCursor = Branded<\'SessionSearchCursor\'>;',
   },
@@ -12604,20 +13047,76 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionSearchExecContext {\n    signal?: AbortSignal;\n}',
   },
   {
+    name: 'SessionSearchField',
+    declaration: 'export type SessionSearchField = \'title\' | \'prompt\' | \'response\' | \'thinking\' | \'tool-call\' | \'tool-result\';',
+  },
+  {
+    name: 'SessionSearchFrame',
+    declaration: 'export type SessionSearchFrame = {\n    readonly type: \'matches\';\n    readonly items: readonly SessionSearchItem[];\n} | {\n    readonly type: \'done\';\n    readonly hasMore: boolean;\n    readonly available: boolean;\n    readonly complete: boolean;\n    readonly progress?: Pick<NonNullable<Extract<SessionSearchStreamFrame, {\n        type: \'done\';\n    }>[\'progress\']>, \'state\'>;\n};',
+  },
+  {
+    name: 'SessionSearchHighlightSpan',
+    declaration: 'export interface SessionSearchHighlightSpan {\n    readonly start: number;\n    readonly end: number;\n}',
+  },
+  {
     name: 'SessionSearchHit',
     declaration: 'export interface SessionSearchHit extends SessionRecord {\n    bestMatch: SessionEventSearchHit;\n}',
   },
   {
     name: 'SessionSearchItem',
-    declaration: 'export interface SessionSearchItem {\n    readonly sessionId: SessionId;\n    readonly snippet: string;\n}',
+    declaration: 'export interface SessionSearchItem {\n    readonly sessionId: SessionId;\n    readonly title?: string;\n    readonly field: SessionSearchField;\n    readonly snippet: string;\n    readonly highlights: readonly SessionSearchHighlightSpan[];\n}',
+  },
+  {
+    name: 'SessionSearchMatch',
+    declaration: 'export interface SessionSearchMatch {\n    readonly field: SessionSearchField;\n    readonly seq: OptionalSessionSeq;\n    readonly time: number;\n    readonly snippet: string;\n    readonly highlights: readonly SessionSearchHighlightSpan[];\n}',
+  },
+  {
+    name: 'SessionSearchNumberRange',
+    declaration: 'export interface SessionSearchNumberRange {\n    readonly from?: number;\n    readonly to?: number;\n}',
+  },
+  {
+    name: 'SessionSearchOptions',
+    declaration: 'export interface SessionSearchOptions {\n    readonly signal?: AbortSignal;\n    readonly preferContentExcerpt?: boolean;\n    readonly continuation?: boolean;\n}',
   },
   {
     name: 'SessionSearchPage',
     declaration: 'export interface SessionSearchPage<T> {\n    items: readonly T[];\n    nextCursor?: SessionSearchCursor;\n}',
   },
   {
-    name: 'SessionSearchValue',
-    declaration: 'export interface SessionSearchValue {\n    readonly items: readonly SessionSearchItem[];\n    readonly hasMore: boolean;\n}',
+    name: 'SessionSearchQuery',
+    declaration: 'export interface SessionSearchQuery {\n    readonly query: string;\n    readonly scope?: SessionSearchScope;\n    readonly requireCwd?: boolean;\n    readonly fields?: readonly SessionSearchField[];\n    readonly includeSessionIds?: readonly SessionId[];\n    readonly excludeSessionIds?: readonly SessionId[];\n    readonly origins?: readonly (SessionOrigin | null)[];\n    readonly parentSessions?: readonly (SessionId | null)[];\n    readonly createdAt?: SessionSearchNumberRange;\n    readonly eventTime?: SessionSearchNumberRange;\n    readonly eventSeq?: {\n        readonly from?: SessionSeq;\n        readonly to?: SessionSeq;\n    };\n    readonly limit?: number;\n}',
+  },
+  {
+    name: 'SessionSearchRequest',
+    declaration: 'export interface SessionSearchRequest {\n    query: string;\n    sessionFilters?: readonly SessionResultFilter[];\n    eventFilters?: readonly SessionEventMetadataFilter[];\n    limit?: number;\n    cursor?: SessionSearchCursor;\n}',
+  },
+  {
+    name: 'SessionSearchResult',
+    declaration: 'export interface SessionSearchResult {\n    readonly items: readonly SessionSearchSessionHit[];\n    readonly hasMore: boolean;\n    readonly complete: boolean;\n}',
+  },
+  {
+    name: 'SessionSearchScope',
+    declaration: 'export type SessionSearchScope = {\n    readonly kind: \'global\';\n} | {\n    readonly kind: \'workspace\';\n    readonly paths: readonly string[];\n};',
+  },
+  {
+    name: 'SessionSearchSessionHit',
+    declaration: 'export interface SessionSearchSessionHit {\n    readonly sessionId: SessionId;\n    readonly title?: string;\n    readonly cwd?: string;\n    readonly createdAt: number;\n    readonly parentSession?: SessionId;\n    readonly match: SessionSearchMatch;\n}',
+  },
+  {
+    name: 'SessionSearchStreamFrame',
+    declaration: 'export type SessionSearchStreamFrame = {\n    readonly type: \'matches\';\n    readonly items: readonly SessionSearchSessionHit[];\n} | {\n    readonly type: \'done\';\n    readonly hasMore: boolean;\n    readonly complete: boolean;\n    readonly progress?: {\n        readonly state: \'indexing\' | \'settled\' | \'failed\';\n        readonly counts?: {\n            readonly indexed: number;\n            readonly total: number;\n        };\n    };\n};',
+  },
+  {
+    name: 'SessionSearchStreamRequest',
+    declaration: 'export interface SessionSearchStreamRequest {\n    readonly query: string;\n    readonly archived?: SessionSearchArchived;\n    readonly expanded?: boolean;\n    readonly seen?: readonly SessionId[];\n    readonly continuation?: boolean;\n}',
+  },
+  {
+    name: 'SessionSearchWithinQuery',
+    declaration: 'export interface SessionSearchWithinQuery {\n    readonly sessionId: SessionId;\n    readonly query: string;\n    readonly fields?: readonly SessionSearchField[];\n    readonly seq?: {\n        readonly from?: SessionSeq;\n        readonly to?: SessionSeq;\n    };\n    readonly time?: SessionSearchNumberRange;\n    readonly limit?: number;\n}',
+  },
+  {
+    name: 'SessionSearchWithinResult',
+    declaration: 'export interface SessionSearchWithinResult {\n    readonly sessionId: SessionId;\n    readonly cwd?: string;\n    readonly items: readonly SessionSearchMatch[];\n    readonly hasMore: boolean;\n    readonly complete: boolean;\n}',
   },
   {
     name: 'SessionSeedEventState',
@@ -12690,6 +13189,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionStateSnapshot',
     declaration: 'export interface SessionStateSnapshot {\n    readonly asOfSeq: SessionSeqCursor;\n    readonly states: Record<string, unknown>;\n    readonly meta: Record<string, SessionStateMeta>;\n    readonly error?: unknown;\n}',
+  },
+  {
+    name: 'SessionStopRequest',
+    declaration: 'export interface SessionStopRequest {\n    readonly sessionIds: readonly SessionId[];\n}',
   },
   {
     name: 'SessionStoredStateRows',
@@ -12790,6 +13293,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionWireHeader',
     declaration: 'export interface SessionWireHeader {\n    readonly version: number;\n    readonly id: SessionId;\n    readonly createdAt: number;\n    readonly cwd?: string;\n    readonly parentSession?: SessionId;\n    readonly isSeeded: boolean;\n    readonly origin?: SessionOrigin;\n    readonly delegationDepth?: number;\n    readonly agentPreset?: string;\n}',
+  },
+  {
+    name: 'SessionWorktree',
+    declaration: 'export interface SessionWorktree {\n    readonly path: string;\n    readonly branch: string;\n    readonly from: string | null;\n    readonly baseCommit: string;\n    readonly repositoryRoot: string;\n}',
+  },
+  {
+    name: 'SessionWorktreeBlocker',
+    declaration: 'export type SessionWorktreeBlocker = \'outside-writable-root\' | \'read-only\';',
+  },
+  {
+    name: 'SessionWorktreeCreation',
+    declaration: 'export interface SessionWorktreeCreation {\n    readonly phase: CreateWorktreePhase;\n    readonly branch: string;\n    readonly from: string | null;\n    readonly fetch: boolean;\n    readonly held: boolean;\n}',
+  },
+  {
+    name: 'SessionWorktreeFailure',
+    declaration: 'export interface SessionWorktreeFailure {\n    readonly branch: string | null;\n    readonly from: string | null;\n    readonly fetch: boolean;\n    readonly phase: CreateWorktreePhase;\n    readonly message: string;\n    readonly exists: boolean;\n}',
+  },
+  {
+    name: 'SessionWorktreeRequest',
+    declaration: 'export interface SessionWorktreeRequest {\n    readonly from: string | null;\n    readonly name: string | null;\n}',
+  },
+  {
+    name: 'SessionWorktreeRestoration',
+    declaration: 'export interface SessionWorktreeRestoration {\n    readonly phase: Exclude<CreateWorktreePhase, \'fetch\'>;\n}',
+  },
+  {
+    name: 'SessionWorktreeState',
+    declaration: 'export interface SessionWorktreeState {\n    readonly editable: boolean;\n    readonly namePrefix: string;\n    readonly request: SessionWorktreeRequest | null;\n    readonly created: SessionWorktree | null;\n    readonly creation: SessionWorktreeCreation | null;\n    readonly failure: SessionWorktreeFailure | null;\n    readonly missing: MissingSessionWorktree | null;\n    readonly restoration: SessionWorktreeRestoration | null;\n    readonly waiting: SessionWorktreeWaiting | null;\n}',
+  },
+  {
+    name: 'SessionWorktreeWaiting',
+    declaration: 'export type SessionWorktreeWaiting = \'creation\' | \'restoration\';',
   },
   {
     name: 'SetRelayRequest',
@@ -12997,7 +13532,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SkillLookupOptions',
-    declaration: 'export interface SkillLookupOptions {\n    readonly cwd?: string | undefined;\n    readonly host?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+    declaration: 'export interface SkillLookupOptions {\n    readonly cwd?: string | undefined;\n    readonly host?: string | undefined;\n    readonly hostIsOnlyMachine?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'SkillProvider',
@@ -13144,6 +13679,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface StallProfileSummary {\n    readonly id: InspectorId<\'StallProfileId\'>;\n    readonly capturedAt: number;\n    readonly durationMs: number;\n}',
   },
   {
+    name: 'StatusLevel',
+    declaration: 'export type StatusLevel = \'brief\' | \'snapshot\';',
+  },
+  {
     name: 'StopShareRequest',
     declaration: 'export interface StopShareRequest {\n    readonly shareId: string;\n}',
   },
@@ -13173,7 +13712,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'StreamChunk',
-    declaration: 'export type StreamChunk = {\n    type: \'block-start\';\n    index: number;\n    blockType: ContentBlockType;\n} | {\n    type: \'text-delta\';\n    index: number;\n    text: string;\n} | {\n    type: \'reasoning-delta\';\n    index: number;\n    text: string;\n} | {\n    type: \'tool-call-delta\';\n    index: number;\n    id: ToolCallId;\n    name?: string;\n    argumentsDelta: string;\n} | {\n    type: \'block-end\';\n    index: number;\n    block: ContentBlock;\n} | {\n    type: \'usage\';\n    usage: TokenUsage;\n} | {\n    type: \'finish\';\n    reason: FinishReason;\n    replayState?: ReplayEnvelope;\n};',
+    declaration: 'export type StreamChunk = {\n    type: \'block-start\';\n    index: number;\n    blockType: ContentBlockType;\n} | {\n    type: \'text-delta\';\n    index: number;\n    text: string;\n} | {\n    type: \'reasoning-delta\';\n    index: number;\n    text: string;\n} | {\n    type: \'tool-call-delta\';\n    index: number;\n    id: ToolCallId;\n    name?: string;\n    argumentsDelta: string;\n} | {\n    type: \'block-end\';\n    index: number;\n    block: ContentBlock;\n} | {\n    type: \'usage\';\n    usage: TokenUsage;\n} | {\n    type: \'finish\';\n    reason: FinishReason;\n    replayState?: ReplayEnvelope;\n    requestId?: ProviderRequestId;\n    traceId?: ProviderTraceId;\n};',
   },
   {
     name: 'SubagentActivation',
@@ -13185,7 +13724,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentCapabilities',
-    declaration: 'export interface SubagentCapabilities {\n    readonly agentOptions: boolean;\n    readonly agentPreset: boolean;\n    readonly outputSchema: boolean;\n    readonly depthLimit: boolean;\n}',
+    declaration: 'export interface SubagentCapabilities {\n    readonly agentOptions: boolean;\n    readonly agentPreset: boolean;\n    readonly depthLimit: boolean;\n}',
   },
   {
     name: 'SubagentCapacity',
@@ -13237,7 +13776,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentResult',
-    declaration: 'export interface SubagentResult {\n    readonly output: readonly ContentBlock[];\n    readonly structured?: unknown;\n    readonly diagnostic?: string;\n    readonly stopReason: SubagentStopReason;\n}',
+    declaration: 'export interface SubagentResult {\n    readonly output: readonly ContentBlock[];\n    readonly diagnostic?: string;\n    readonly stopReason: SubagentStopReason;\n}',
   },
   {
     name: 'SubagentRun',
@@ -13273,7 +13812,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentStartRequest',
-    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n}',
+    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly maxDepth?: number;\n}',
   },
   {
     name: 'SubagentStopReason',
@@ -13366,14 +13905,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SurfaceSnapshot',
     declaration: 'export interface SurfaceSnapshot {\n    readonly generation: number;\n    readonly tree: readonly SerializedNode[] | null;\n}',
-  },
-  {
-    name: 'SyncedConfig',
-    declaration: 'export type SyncedConfig<C> = {\n    readonly [K in keyof C as NonNullable<C[K]> extends Volatile<unknown> ? K : never]-?: NonNullable<C[K]> extends Volatile<infer V> ? SyncedConfigRef<V | undefined> : never;\n};',
-  },
-  {
-    name: 'SyncedConfigRef',
-    declaration: 'export interface SyncedConfigRef<T> extends Volatile<T>, ObservableSnapshot<VolatileSnapshot<T>> {\n}',
   },
   {
     name: 'SyncedConfigValues',
@@ -13708,14 +14239,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ToolErrorInfo {\n    name: string;\n    code: string;\n    reason?: string;\n}',
   },
   {
-    name: 'ToolExecHost',
-    declaration: 'export interface ToolExecHost {\n    readonly handle: string;\n    readonly displayName: string;\n    readonly local: boolean;\n    readonly platform?: string;\n}',
-  },
-  {
-    name: 'ToolExecHostSelection',
-    declaration: 'export interface ToolExecHostSelection {\n    readonly host: string;\n    readonly cwd: string;\n}',
-  },
-  {
     name: 'ToolExecution',
     declaration: 'export interface ToolExecution extends ToolExecutionInput {\n    readonly rootCallId: ToolCallId;\n    readonly token: ToolExecutionToken;\n    readonly definition?: ToolDefinition;\n    readonly host?: ToolHostTarget;\n}',
   },
@@ -13825,7 +14348,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolsService',
-    declaration: 'export class ToolsService extends Service implements ToolRegistry {\n    static inject;\n    static Config;\n    constructor(ctx: Context);\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n    setRoot(registry: ToolRegistry): () => void;\n    setHosts(registry: ToolRegistry): () => void;\n    async execute(input: ToolBatchInput): Promise<ToolBatchResult>;\n    guard(guard: ToolGuard): () => void;\n    checkGuards(exec: ToolExecution): ToolGuardDenial | undefined;\n}',
+    declaration: 'export class ToolsService extends Service implements ToolRegistry {\n    static inject;\n    static Config;\n    constructor(ctx: Context);\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    getRegistration(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n    setRoot(registry: ToolRegistry): () => void;\n    setHosts(registry: ToolRegistry): () => void;\n    async execute(input: ToolBatchInput): Promise<ToolBatchResult>;\n    guard(guard: ToolGuard): () => void;\n    checkGuards(exec: ToolExecution): ToolGuardDenial | undefined;\n}',
   },
   {
     name: 'ToolStep',
@@ -13849,7 +14372,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TranslationProvider',
-    declaration: 'export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider;',
+    declaration: 'export type TranslationProvider = AnonymousTranslationProvider | \'llm\';',
   },
   {
     name: 'TranslationRequest',
@@ -13857,7 +14380,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TranslationSpec',
-    declaration: 'export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec;',
+    declaration: 'export type TranslationSpec = AnonymousTranslationSpec | LlmTranslationSpec;',
   },
   {
     name: 'Transport',
@@ -14104,6 +14627,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface VoiceSelection {\n    readonly voice: string;\n}',
   },
   {
+    name: 'Watch',
+    declaration: 'export interface Watch {\n    readonly key: ChangeRequestKey;\n    readonly ref: ChangeRequestRef;\n    readonly listeners: Set<ChangeRequestListener>;\n    readonly briefListeners: Set<ChangeRequestBriefListener>;\n    latest: ChangeRequestUpdate | undefined;\n    dueAt: number | undefined;\n    joinAt: number | undefined;\n    reading: StatusLevel | undefined;\n    polledAt: number | undefined;\n    unknownMergeability: boolean;\n    expectingUntil: number | undefined;\n    failures: number;\n    staleHead: string | undefined;\n}',
+  },
+  {
+    name: 'WatchTiming',
+    declaration: 'export type WatchTiming = Pick<Watch, \'dueAt\' | \'joinAt\' | \'polledAt\' | \'unknownMergeability\'>;',
+  },
+  {
     name: 'WebAdmission',
     declaration: 'export type WebAdmission = {\n    kind: \'allow\';\n    peer?: PeerScope;\n} | {\n    kind: \'deny\';\n    status: 401 | 403 | 503;\n};',
   },
@@ -14193,7 +14724,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebhookSessionRequest',
-    declaration: 'export interface WebhookSessionRequest {\n    readonly workspacePath: string;\n    readonly title: string;\n    readonly prompt: string;\n    readonly agentPreset: string;\n    readonly permissionPreset: string;\n    readonly model?: WebhookModelSelection;\n}',
+    declaration: 'export interface WebhookSessionRequest {\n    readonly workspaceId?: WorkspaceId;\n    readonly workspacePath?: string;\n    readonly title: string;\n    readonly prompt: string;\n    readonly agentPreset: string;\n    readonly permissionPreset: string;\n    readonly model?: WebhookModelSelection;\n}',
   },
   {
     name: 'WebhookSourceId',
@@ -14272,60 +14803,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WeeklyScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'weekly\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly time: string;\n    readonly timeZone: string;\n    readonly weekdays: number[];\n    readonly scheduledAt: string;\n}',
   },
   {
-    name: 'WorkflowAgentEndInfo',
-    declaration: 'export interface WorkflowAgentEndInfo extends WorkflowAgentInfo {\n    outcome: WorkflowAgentOutcome;\n}',
-  },
-  {
-    name: 'WorkflowAgentInfo',
-    declaration: 'export interface WorkflowAgentInfo {\n    seq: number;\n    label: string;\n    phase?: string;\n    childId: SessionId;\n}',
-  },
-  {
-    name: 'WorkflowAgentOutcome',
-    declaration: 'export type WorkflowAgentOutcome = \'completed\' | \'failed\' | \'cancelled\';',
-  },
-  {
-    name: 'WorkflowErrorCode',
-    declaration: 'export type WorkflowErrorCode = \'SCRIPT_PARSE\' | \'META_INVALID\' | \'INVALID_ARGUMENT\' | \'UNSUPPORTED_OPTION\' | \'UNSUPPORTED_SCHEMA\' | \'AGENT_CAP\' | \'ITEM_CAP\' | \'AGENT_START\' | \'AGENT_RESULT\' | \'RESULT_UNSERIALIZABLE\' | \'CANCELLED\' | \'RUN_FAILED\';',
-  },
-  {
-    name: 'WorkflowMeta',
-    declaration: 'export interface WorkflowMeta {\n    name: string;\n    description: string;\n    whenToUse?: string;\n    phases?: WorkflowPhase[];\n}',
-  },
-  {
-    name: 'WorkflowPhase',
-    declaration: 'export interface WorkflowPhase {\n    title: string;\n    detail?: string;\n    provider?: string;\n    model?: string;\n}',
-  },
-  {
-    name: 'WorkflowResult',
-    declaration: 'export interface WorkflowResult {\n    value: unknown;\n    stopReason: WorkflowStopReason;\n    error?: string;\n    errorCode?: WorkflowErrorCode;\n    agentsStarted: number;\n}',
-  },
-  {
-    name: 'WorkflowResultInfo',
-    declaration: 'export interface WorkflowResultInfo {\n    stopReason: WorkflowStopReason;\n    error?: string;\n    errorCode?: WorkflowErrorCode;\n    agentsStarted: number;\n}',
-  },
-  {
-    name: 'WorkflowRun',
-    declaration: 'export interface WorkflowRun {\n    readonly id: WorkflowRunId;\n    readonly meta: WorkflowMeta;\n    readonly result: Promise<WorkflowResult>;\n    cancel(reason?: string): void;\n    dispose(): Promise<void>;\n}',
-  },
-  {
-    name: 'WorkflowRunId',
-    declaration: 'export type WorkflowRunId = Branded<\'WorkflowRunId\'>;',
-  },
-  {
-    name: 'WorkflowRunInfo',
-    declaration: 'export interface WorkflowRunInfo {\n    id: WorkflowRunId;\n    meta: WorkflowMeta;\n}',
-  },
-  {
-    name: 'WorkflowStartRequest',
-    declaration: 'export interface WorkflowStartRequest {\n    script: string;\n    meta: WorkflowMeta;\n    args?: unknown;\n    subagentProvider?: string;\n    maxTotalAgents?: number;\n    parent: Agent;\n    signal?: AbortSignal;\n}',
-  },
-  {
-    name: 'WorkflowStopReason',
-    declaration: 'export type WorkflowStopReason = \'completed\' | \'cancelled\' | \'error\';',
+    name: 'WorkingDirectoryHost',
+    declaration: 'export interface WorkingDirectoryHost {\n    readonly id: string;\n    readonly cwd: string;\n}',
   },
   {
     name: 'Workspace',
-    declaration: 'export interface Workspace {\n    readonly id: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n    readonly sessionIds: readonly SessionId[];\n    getSessionHeaders(): readonly SessionHeader[];\n    setTitle(title: string): Promise<void>;\n    attachSession(sessionId: SessionId): Promise<void>;\n    insertSessionBefore(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void>;\n    detachSession(sessionId: SessionId): Promise<void>;\n    status(): Promise<\'ok\' | \'missing-dir\'>;\n}',
+    declaration: 'export interface Workspace {\n    readonly id: WorkspaceId;\n    readonly defaultEnvironmentId: EnvironmentId;\n    readonly title: string;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n    readonly sessionIds: readonly SessionId[];\n    getSessionHeaders(): readonly SessionHeader[];\n    setTitle(title: string): Promise<void>;\n    attachSession(sessionId: SessionId): Promise<void>;\n    insertSessionBefore(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void>;\n    detachSession(sessionId: SessionId): Promise<void>;\n}',
   },
   {
     name: 'WorkspaceArchiveAllSessionsRequest',
@@ -14345,7 +14828,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceBaseline',
-    declaration: 'export interface WorkspaceBaseline {\n    readonly items: readonly WorkspaceView[];\n    readonly archivedSessionIds: readonly SessionId[];\n    readonly pinnedSessionIds: readonly SessionId[];\n}',
+    declaration: 'export interface WorkspaceBaseline {\n    readonly items: readonly WorkspaceView[];\n    readonly environments: readonly EnvironmentView[];\n    readonly archivedSessionIds: readonly SessionId[];\n    readonly pinnedSessionIds: readonly SessionId[];\n}',
   },
   {
     name: 'WorkspaceByteRange',
@@ -14404,12 +14887,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type WorkspaceFileDiff = {\n    kind: \'text\';\n    path: string;\n    display: string;\n    before: boolean;\n    after: boolean;\n    hunks: WorkspaceDiffHunk[];\n    coarse: boolean;\n} | {\n    kind: \'binary\';\n    path: string;\n    display: string;\n} | {\n    kind: \'oversized\';\n    path: string;\n    display: string;\n};',
   },
   {
+    name: 'WorkspaceFileHost',
+    declaration: 'export type WorkspaceFileHost = {\n    readonly kind: \'local\';\n} | {\n    readonly kind: \'exec-host\';\n    readonly id: string;\n};',
+  },
+  {
     name: 'WorkspaceFileRange',
     declaration: 'export interface WorkspaceFileRange {\n    readonly offset?: number;\n    readonly limit?: number;\n}',
   },
   {
     name: 'WorkspaceFileScope',
-    declaration: 'export interface WorkspaceFileScope {\n    readonly sessionId: SessionId;\n    readonly workspaceRoot: string;\n}',
+    declaration: 'export interface WorkspaceFileScope {\n    readonly sessionId: SessionId;\n    readonly roots: readonly WorkspaceRootBinding[];\n}',
   },
   {
     name: 'WorkspaceFileSearchMatch',
@@ -14441,7 +14928,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceFollowIncrement',
-    declaration: 'export type WorkspaceFollowIncrement = {\n    readonly type: \'replace\';\n    readonly value: WorkspaceBaseline;\n} | {\n    readonly type: \'upsert\';\n    readonly workspace: WorkspaceView;\n} | {\n    readonly type: \'remove\';\n    readonly workspaceId: WorkspaceId;\n} | {\n    readonly type: \'order\';\n    readonly workspaceIds: readonly WorkspaceId[];\n} | {\n    readonly type: \'archived\';\n    readonly archivedSessionIds: readonly SessionId[];\n} | {\n    readonly type: \'pinned\';\n    readonly pinnedSessionIds: readonly SessionId[];\n};',
+    declaration: 'export type WorkspaceFollowIncrement = {\n    readonly type: \'replace\';\n    readonly value: WorkspaceBaseline;\n} | {\n    readonly type: \'upsert\';\n    readonly workspace: WorkspaceView;\n} | {\n    readonly type: \'remove\';\n    readonly workspaceId: WorkspaceId;\n} | {\n    readonly type: \'order\';\n    readonly workspaceIds: readonly WorkspaceId[];\n} | {\n    readonly type: \'archived\';\n    readonly archivedSessionIds: readonly SessionId[];\n} | {\n    readonly type: \'pinned\';\n    readonly pinnedSessionIds: readonly SessionId[];\n} | {\n    readonly type: \'environment\';\n    readonly environment: EnvironmentView;\n} | {\n    readonly type: \'environmentRemoved\';\n    readonly environmentId: EnvironmentId;\n};',
   },
   {
     name: 'WorkspaceInsertBeforeRequest',
@@ -14450,6 +14937,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceInsertSessionBeforeRequest',
     declaration: 'export interface WorkspaceInsertSessionBeforeRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionId: SessionId;\n    readonly beforeSessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceLocation',
+    declaration: 'export interface WorkspaceLocation {\n    readonly hostId?: string;\n    readonly path: string;\n}',
   },
   {
     name: 'WorkspaceOrderValue',
@@ -14468,6 +14959,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}',
   },
   {
+    name: 'WorkspaceRootBinding',
+    declaration: 'export interface WorkspaceRootBinding {\n    readonly host: WorkspaceFileHost;\n    readonly rootDir: string;\n}',
+  },
+  {
     name: 'WorkspaceUnarchiveSessionRequest',
     declaration: 'export interface WorkspaceUnarchiveSessionRequest {\n    readonly sessionId: SessionId;\n}',
   },
@@ -14481,11 +14976,47 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceView',
-    declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+    declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly defaultEnvironmentId: EnvironmentId;\n    readonly path: string;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'WorktreeBaseBranch',
+    declaration: 'export interface WorktreeBaseBranch {\n    readonly ref: string;\n    readonly name: string;\n}',
+  },
+  {
+    name: 'WorktreeBases',
+    declaration: 'export interface WorktreeBases {\n    readonly current: WorktreeBaseBranch | null;\n    readonly defaults: readonly WorktreeRemoteDefault[];\n    readonly local: readonly WorktreeBaseBranch[];\n    readonly remotes: readonly WorktreeRemoteBranches[];\n}',
   },
   {
     name: 'WorktreeCleanup',
     declaration: 'export interface WorktreeCleanup {\n    readonly revision: number;\n    readonly status: \'scheduled\' | \'retained\' | \'removed\' | \'failed\';\n}',
+  },
+  {
+    name: 'WorktreeRemoteBranches',
+    declaration: 'export interface WorktreeRemoteBranches {\n    readonly name: string;\n    readonly repository: string | null;\n    readonly branches: readonly WorktreeBaseBranch[];\n}',
+  },
+  {
+    name: 'WorktreeRemoteDefault',
+    declaration: 'export interface WorktreeRemoteDefault extends WorktreeBaseBranch {\n    readonly remote: string;\n}',
+  },
+  {
+    name: 'WorktreeSource',
+    declaration: 'export interface WorktreeSource {\n    readonly branch: string | null;\n    readonly commit: string | null;\n    readonly blocker: SessionWorktreeBlocker | null;\n}',
+  },
+  {
+    name: 'WorktreeUiBlocker',
+    declaration: 'export type WorktreeUiBlocker = \'not-git\' | SessionWorktreeBlocker;',
+  },
+  {
+    name: 'WorktreeUiCheckout',
+    declaration: 'export type WorktreeUiCheckout = {\n    readonly state: \'pending\';\n} | {\n    readonly state: \'none\';\n} | {\n    readonly state: \'failed\';\n    readonly message: string;\n} | {\n    readonly state: \'ready\';\n    readonly checkout: {\n        readonly branch: string | null;\n        readonly commit: string | null;\n    };\n};',
+  },
+  {
+    name: 'WorktreeUiState',
+    declaration: 'export interface WorktreeUiState {\n    readonly directory: string;\n    readonly checkout: WorktreeUiCheckout;\n    readonly worktree: WorktreeUiWorktree;\n}',
+  },
+  {
+    name: 'WorktreeUiWorktree',
+    declaration: 'export interface WorktreeUiWorktree extends SessionWorktreeState {\n    readonly blocker: WorktreeUiBlocker | null;\n}',
   },
 ]
 
@@ -14498,7 +15029,7 @@ export const INHERITED_CTX_API: readonly InheritedApiEntry[] = [
   { name: 'ctx.get / ctx.set / ctx.provide / ctx.accessor / ctx.mixin', summary: 'Low-level service-store access and binding.' },
   { name: 'ctx.extend / ctx.isolate / ctx.intercept', summary: 'Derive a child context (scoped services / isolation / interception).' },
   { name: 'ctx[Context.root] / ctx.fiber / ctx.registry / ctx.reflect / ctx.events / ctx.logger', summary: 'Ambient handles onto the running context graph.' },
-  { name: 'ctx.timer (+ interval / timeout / throttle / debounce)', summary: 'Disposable timer helpers. The `timer` key is provided at runtime; the four supported helpers are mixed onto ctx directly (declared via Pick).' },
+  { name: 'ctx.std.timer (+ interval / timeout / throttle / debounce)', summary: 'Disposable timer helpers. The `std:timer` key is provided at runtime; the four supported helpers are mixed onto ctx directly (declared via Pick).' },
   { name: 'ctx.loader', summary: 'The config Loader that booted the app (present under the loader).' },
 ]
 

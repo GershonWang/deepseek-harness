@@ -14,7 +14,7 @@ import { TOOL_ABORTED_BEFORE_DISPATCH } from '@deepseek-ai/dsh-tools'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { createDetachedSession, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createTestAgent, createDetachedSession, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
@@ -238,7 +238,7 @@ describe('dsh-tool-subagent', () => {
     await disposeSetupProvider(ctx)
     ctx.subagents.registerProvider({
       name: 'mock',
-      capabilities: { agentOptions: true, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: true, agentPreset: false, depthLimit: false },
       inheritsParentContext: false,
       agentRouteDefaults: { provider: 'beta', model: 'replacement-model' },
       start: replacementStart,
@@ -393,7 +393,7 @@ describe('dsh-tool-subagent', () => {
     await ctx.plugin(SubagentRuntime)
     ctx.subagents.registerProvider({
       name: 'bare',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
       inheritsParentContext: false,
       start: async (request) => {
         seen = request
@@ -598,7 +598,7 @@ describe('dsh-tool-subagent', () => {
     // the provider survives.
     ctx.subagents.registerProvider({
       name: 'continuable',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
       inheritsParentContext: false,
       start: async () => { throw new Error('lifecycle test does not start a child') },
       continuable: true,
@@ -662,11 +662,16 @@ describe('dsh-tool-subagent', () => {
       toolName: 'subagent',
     }, { inheritsParentContext: true })
     const schema = ctx.tools.getAll().find(s => s.name === 'subagent')!
-    expect(schema.description).toContain('inherits this conversation')
-    expect(schema.description).not.toContain('does not see this conversation')
+    expect(schema.description).toContain(
+      'Delegate a task to a subagent that inherits this conversation through the last completed step, '
+      + 'including earlier tool results in this turn. '
+      + 'Use it for follow-up analysis, review, or other work that needs this context.',
+    )
     expect(schema.description).not.toContain('Inspect options with `list_subagent_models`')
     const props = (schema.parameters as { properties: Record<string, { description: string }> }).properties
-    expect(props['prompt']!.description).toContain('completed turns')
+    expect(props['prompt']!.description).toBe(
+      'The task for the subagent. Include any new instructions or context from the current step that it needs.',
+    )
   })
 
   it('skips provider startup for an already-aborted signal', async () => {
@@ -676,7 +681,7 @@ describe('dsh-tool-subagent', () => {
     await ctx.plugin(SubagentRuntime)
     ctx.subagents.registerProvider({
       name: 'spy',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
       inheritsParentContext: false,
       start: async (request) => {
         if (request.signal.aborted) sawAborted()
@@ -737,7 +742,7 @@ describe('dsh-tool-subagent', () => {
     await ctx.plugin(SubagentRuntime)
     ctx.subagents.registerProvider({
       name: 'capture2',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: true },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: true },
       inheritsParentContext: false,
       start: async (request) => {
         seen = request
@@ -801,7 +806,7 @@ describe('dsh-tool-subagent', () => {
     await ctx.plugin(SubagentRuntime)
     ctx.subagents.registerProvider({
       name: 'capture4',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
       inheritsParentContext: false,
       start: async (request) => {
         seen = request
@@ -850,7 +855,7 @@ describe('dsh-tool-subagent local activation', () => {
       ],
       defaultEffort: brandString<ReasoningEffortId>('low'),
     } : undefined))
-    const parent = await ctx.agentLoop.create(brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
+    const parent = await createTestAgent(ctx, brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
     return { ctx, parent }
   }
 
@@ -965,7 +970,7 @@ describe('dsh-tool-subagent local activation', () => {
     ctx.on('subagent/start', (info) => { startedChildIds.push(info.id) })
     ctx.subagents.registerProvider({
       name: 'gated',
-      capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true },
+      capabilities: { agentOptions: true, agentPreset: false, depthLimit: true },
       inheritsParentContext: false,
       start: async () => { throw new Error('continuable policy must not start a one-shot child') },
       continuable: true,
@@ -1022,7 +1027,7 @@ describe('depth budget configuration', () => {
     await ctx.plugin(SubagentRuntime)
     ctx.subagents.registerProvider({
       name: 'capture',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: true, depthLimit: true },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: true },
       inheritsParentContext: false,
       start: async (request) => {
         requests.push(request)
@@ -1050,7 +1055,7 @@ describe('depth budget configuration', () => {
     await ctx.plugin(SubagentRuntime)
     ctx.subagents.registerProvider({
       name: 'no-depth',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
       inheritsParentContext: false,
       start: async () => { throw new Error('unreachable') },
     })
@@ -1065,7 +1070,7 @@ describe('depth budget configuration', () => {
     await ctx.plugin(SubagentRuntime)
     ctx.subagents.registerProvider({
       name: 'external',
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
       inheritsParentContext: false,
       start: async (request) => {
         requests.push(request)

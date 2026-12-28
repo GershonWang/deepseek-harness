@@ -9,13 +9,12 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createTestAgent, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, maxTokensResponse, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as spawn from '../src/index.ts'
-import { STRUCTURED_OUTPUT_TOOL } from '@deepseek-ai/dsh-subagent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 type Script = ConstructorParameters<typeof MockAdapter>[0]
@@ -36,7 +35,7 @@ async function setup(script: Script) {
   await ctx.plugin(SubagentRuntime)
   await ctx.plugin(spawn, { providerName: 'spawn' })
   ctx.llm.registerAdapter(['mock'], adapter)
-  const parent = await ctx.agentLoop.create(brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
+  const parent = await createTestAgent(ctx, brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
   return { ctx, parent, adapter }
 }
 
@@ -268,7 +267,6 @@ describe('dsh-subagent-spawn-in-process', () => {
     expect(provider.capabilities).toEqual({
       agentOptions: true,
       agentPreset: true,
-      outputSchema: true,
       depthLimit: true,
     })
   })
@@ -287,22 +285,6 @@ describe('dsh-subagent-spawn-in-process', () => {
     expect(ctx.subagents.getProvider('spawn')).toBeUndefined()
   })
 
-  it('captures structured output through the shipped plugin (driver runtime, plugin wiring)', async () => {
-    const { ctx, parent } = await setup([
-      toolCallResponse('c1', STRUCTURED_OUTPUT_TOOL, { answer: 42 }),
-    ])
-    const run = await start(ctx, 'spawn', {
-      prompt: [{ type: 'text', text: 'produce the answer' }],
-      parent,
-      outputSchema: { type: 'object', properties: { answer: { type: 'number' } }, required: ['answer'] },
-    })
-    const result = await run.result
-    expect(result.stopReason).toBe('completed')
-    expect(result.structured).toEqual({ answer: 42 })
-    expect(ctx.tools.get(STRUCTURED_OUTPUT_TOOL)).toBeUndefined()
-    await run.dispose()
-  })
-
   it('a backend unload does not revoke an accepted holder-owned run', async () => {
     // Rebuild the stack by hand so we hold the backend's fiber.
     const ctx = new Context()
@@ -314,13 +296,12 @@ describe('dsh-subagent-spawn-in-process', () => {
     await ctx.plugin(SubagentRuntime)
     const fiber = await ctx.plugin(spawn, { providerName: 'spawn' })
     ctx.llm.registerAdapter(['mock'], adapter)
-    const parent = await ctx.agentLoop.create(brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
+    const parent = await createTestAgent(ctx, brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
     const controller = new AbortController()
     const run = await start(ctx, 'spawn', {
       prompt: [{ type: 'text', text: 'q' }],
       parent,
       signal: controller.signal,
-      outputSchema: { type: 'object', properties: { a: { type: 'number' } } },
     })
     // Provider removal prevents new starts but the returned run belongs to its
     // holder and remains live.
@@ -331,7 +312,6 @@ describe('dsh-subagent-spawn-in-process', () => {
     await run.dispose()
     const result = await run.result
     expect(result.stopReason).toBe('aborted')
-    expect(ctx.tools.get(STRUCTURED_OUTPUT_TOOL)).toBeUndefined()
     await run.dispose()
   })
 
@@ -342,7 +322,7 @@ describe('dsh-subagent-spawn-in-process', () => {
     await mountWorkingDirectoryFixture(ctx)
     await ctx.plugin(SubagentRuntime)
     const fiber = await ctx.plugin(spawn, { providerName: 'spawn' })
-    const parent = await ctx.agentLoop.create(brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
+    const parent = await createTestAgent(ctx, brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
     const parentEffects = parent.ctx.fiber.getEffects().length
     const published: string[] = []
     ctx.on('session/created', () => void published.push('session/created'))

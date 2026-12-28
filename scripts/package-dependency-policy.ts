@@ -63,7 +63,9 @@ const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
   '@deepseek-ai/dsh-typert-protocol',
   '@deepseek-ai/dsh-util-code-language',
   '@deepseek-ai/dsh-util-crypto',
+  '@deepseek-ai/dsh-util-text-detection',
   '@deepseek-ai/dsh-util-text-search',
+  '@deepseek-ai/dsh-util-text-secrets',
   '@deepseek-ai/dsh-util-values',
 ]
 
@@ -113,13 +115,13 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@deepseek-ai/cordis-plugin-loader': ['Group'],
   // Agent notifications must use the installed Agent and scope dispatch implementation.
   '@deepseek-ai/dsh-agent': ['emitAgentEvent'],
+  // Task declarations and selection use the profile's installed auxiliary service.
+  '@deepseek-ai/dsh-auxiliary-model': ['AuxiliaryModel'],
   // File queries and launches use the Host's installed desktop integration.
   '@deepseek-ai/dsh-native-command': [
     'canOpenNativePath', 'nativeFileManager', 'nativeFileApplications', 'openNativeFileApplication',
     'openNativeAssociatedPath', 'revealNativePath',
   ],
-  // Profile settings must match the installed Node provider's configuration schema.
-  '@deepseek-ai/dsh-ptc-runtime-node/configuration': ['resolvePersistentExecution'],
   // CUA mounts the installed provider and shares registry error classes with PTC.
   '@deepseek-ai/dsh-ptc-runtime-node': ['default'],
   '@deepseek-ai/dsh-tool-registry-ptc': ['PtcToolRegistry'],
@@ -133,11 +135,12 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@deepseek-ai/dsh-credentials': ['credentialKey'],
   // The two login issuers share the directory's display fields and requested browser hints.
   '@deepseek-ai/dsh-device-hub/identity': ['newDeviceId', 'readBrowserDeviceDetails', 'BROWSER_DEVICE_HINTS'],
-  // `instanceof` checks need the translator's own class instance.
-  '@deepseek-ai/dsh-experimental-translator': ['TranslationError'],
-  // Stateless; a safe classification would turn the forge panel's forge and worktree peers into dependencies.
+  // The controller shares the installed translator's error identity and provider migration rules.
+  '@deepseek-ai/dsh-experimental-translator': ['default', 'TranslationError'],
+  // Stateless; a safe classification would turn the forge panel's forge peer into a dependency.
   '@deepseek-ai/dsh-experimental-forge': ['changeRequestKey'],
-  '@deepseek-ai/dsh-experimental-worktree': ['generatedWorktreeName', 'CREATED_RECORD', 'createdWorktreeSchema'],
+  // `instanceof` checks need the worktree service's own class instance.
+  '@deepseek-ai/dsh-experimental-worktree': ['WorktreeError'],
   // Stateless; the injected WebServer remains a peer. The adaptive directory picker's boot resolution hands only a
   // scalar address text to isLoopbackHost, a pure predicate; it shares no WebServer instance through it.
   '@deepseek-ai/dsh-host-webserver': ['isLoopbackHost', 'normalizeBindAddress'],

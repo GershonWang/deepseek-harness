@@ -31,6 +31,8 @@ This package gives an AgentLoop test a working service topology and keeps the ch
 
 ### Drive a production Agent
 
+When the test already mounts AgentLoop, use `createTestAgent(ctx, sessionId, agentOptions?, meta?)` to create an Agent owned by the test context. Use `ctx.agents.create()` directly when the test needs to dispose the handle earlier.
+
 Use `mountAgentLoopTestHarness()` when the test covers durable Inbox events, projection recovery or validation, live Inbox notifications, or loop-driver claims. Mount any load-order-sensitive consumers after the prerequisites and before creating the Agent. The context owns the loop and every Agent returned by the harness.
 
 ```ts
@@ -109,7 +111,7 @@ const agent = {
 }
 ```
 
-With `AgentRegistry` mounted, `await registerTestAgent(ctx, agent)` publishes a fixture implementing the full runtime `Agent` interface with source `startup` and waits for its serial `agent/created` listeners. Calling the returned disposer or disposing the calling scope removes the Agent from the registry.
+With `AgentRegistry` mounted, `await registerTestAgent(ctx, agent)` publishes a fixture implementing the full runtime `Agent` interface with source `startup` and waits for its serial `agent/created` listeners. Calling the returned disposer or disposing the calling scope removes the Agent from the registry. `await registerScopedAgent(ctx, session)` builds and registers such a fixture over one Session, with a `ctx` that carries the Agent's own scope, so a registration through it, such as a tool restriction, applies to that Agent alone. `await scopedAgent(ctx, session)` builds the same fixture without registering it, for a caller that enters and announces the Agent itself.
 
 ### When to use it
 

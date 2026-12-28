@@ -31,6 +31,8 @@ kind: "package-library"
 
 ### 驱动生产 Agent
 
+测试已挂载 AgentLoop 时，可用 `createTestAgent(ctx, sessionId, agentOptions?, meta?)` 创建由测试上下文持有的 Agent。需要提前释放句柄时，直接调用 `ctx.agents.create()`。
+
 当测试覆盖持久 Inbox 事件、投影恢复或校验、实时 Inbox 通知，或 loop 驱动的认领策略时，使用 `mountAgentLoopTestHarness()`。应在挂载先决依赖后、创建 Agent 前挂载所有对加载顺序敏感的消费方。上下文拥有 loop 以及该 harness 返回的每个 Agent。
 
 ```ts
@@ -109,7 +111,7 @@ const agent = {
 }
 ```
 
-挂载 `AgentRegistry` 后，`await registerTestAgent(ctx, agent)` 以 `startup` 来源发布实现完整运行时 `Agent` 接口的夹具，并等待串行的 `agent/created` 监听器执行完毕。调用返回的 disposer 或释放调用方作用域，都会从注册表中移除该 Agent。
+挂载 `AgentRegistry` 后，`await registerTestAgent(ctx, agent)` 以 `startup` 来源发布实现完整运行时 `Agent` 接口的夹具，并等待串行的 `agent/created` 监听器执行完毕。调用返回的 disposer 或释放调用方作用域，都会从注册表中移除该 Agent。`await registerScopedAgent(ctx, session)` 基于一个 Session 构建并注册这样的 fixture，其 `ctx` 携带该 Agent 自己的作用域，因此通过该 `ctx` 进行的注册（例如工具限制）只对这个 Agent 生效。`await scopedAgent(ctx, session)` 构建同样的 fixture 但不注册它，供自行 enter 并 announce 该 Agent 的调用方使用。
 
 ### 何时使用
 

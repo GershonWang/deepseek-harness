@@ -23,11 +23,19 @@ export interface DesktopSettings {
  * Geometry is parsed independently of the other fields: a corrupt `window` entry must not
  * suspend update handling, and an unreadable document simply yields no saved geometry.
  * @param userData - Electron userData, independent of DSH_HOME.
- * @returns Resolved startup preferences. The Linux tray and all four reminders default on; the test-auth popup defaults off.
+ * @param defaultChannel - Package default for installations without a saved channel.
+ * @returns Resolved startup preferences. The Linux tray and all reminder switches default on; the test-auth popup defaults off.
  */
-export async function readDesktopSettings(userData: string): Promise<DesktopSettings> {
+export async function readDesktopSettings(userData: string, defaultChannel: 'stable' | 'develop' = 'stable'): Promise<DesktopSettings> {
   const file = new DesktopSettingsFile(userData)
-  const result = await file.initialize()
+  const initialized = await file.initialize(defaultChannel)
+  const writeError = initialized.kind === 'error' && initialized.error.problem.kind === 'write' ? initialized.error : undefined
+  const result = writeError ? await file.read() : initialized
+  if (writeError) {
+    try { console.warn(`desktop settings: initialization failed for ${file.path}, will recheck on next startup`, writeError) } catch (_error) {
+      // Logging must not block updates.
+    }
+  }
   const window = result.kind === 'ready' ? parseWindowState(result.document.window) : undefined
   const attention = resolveDesktopAttention(result.kind === 'ready' ? result.document.attention : undefined)
   const preference = result.kind === 'ready' ? result.fields.allowTestAuthPopupWindow : undefined

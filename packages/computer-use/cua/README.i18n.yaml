@@ -15,20 +15,23 @@
   en: 55c57ba6018bdde9
   zh: 824ac31b2b6601f3
 /deepseek-ai-dsh-cua/use-this-package:
-  en: c322a187b4938562
-  zh: fb0f4218258d00dd
+  en: 63ad81203b3688f5
+  zh: f87787a12ea7a352
 /deepseek-ai-dsh-cua/use-this-package/action-rows-in-the-conversation:
   en: bd083b98f3c61e6b
   zh: 443fdb85fd5e711d
 /deepseek-ai-dsh-cua/use-this-package/permission-controls:
-  en: 00226bb8a8f33f1f
-  zh: ee9d0c99aa5a0f5e
+  en: 0848895bcf8298f2
+  zh: eae0303795b64a7b
+/deepseek-ai-dsh-cua/use-this-package/simulate-user-input:
+  en: 2edd566a3d91bc50
+  zh: b9cb477be274ae49
 /deepseek-ai-dsh-cua/use-this-package/computer-use-skill-switch:
-  en: 0e347a6f501fb01e
-  zh: e0e4ef7aadcf80ec
+  en: 90910275047a075d
+  zh: dadd09f162c15a29
 /deepseek-ai-dsh-cua/understand-the-implementation:
-  en: 4ca9b31c24bc0d3c
-  zh: 058047a74363a9e5
+  en: 459916da241d8149
+  zh: d6319d1072b2149f
 /deepseek-ai-dsh-cua/further-exploration:
   en: 1204816f492b9564
   zh: d72f2bc47a264aa3
@@ -39,7 +42,7 @@
   en: 0faf1e4d409d61aa
   zh: 1866dd0b702f2a26
 /deepseek-ai-dsh-cua/model-experience/authorized-application-operations/what-the-model-sees:
-  en: 018a647b1a44f394
+  en: f6091d7c536d32d6
   zh: 2d34ce13b31ce509
 /deepseek-ai-dsh-cua/model-experience/authorized-application-operations/token-effect:
   en: b9b9827c0baf946d
@@ -51,14 +54,14 @@
   en: e439ee17abf4198c
   zh: a30f902a8d2f1d30
 /deepseek-ai-dsh-cua/model-experience/computer-use-skill/what-the-model-sees:
-  en: cf8087bf3eb046dc
-  zh: 32c291b9a2569c34
+  en: cbad33ec09d65380
+  zh: b90aa250bde3145d
 /deepseek-ai-dsh-cua/model-experience/computer-use-skill/what-the-model-sees/catalog-description-verbatim:
   en: a40fe6a294258114
   zh: 982dec72b8a31ee1
 /deepseek-ai-dsh-cua/model-experience/computer-use-skill/token-effect:
-  en: 407cea394de475d3
-  zh: 2de1bceecdbc78da
+  en: b2269c6cdd9cb9cc
+  zh: 83aa0c03abea4014
 /deepseek-ai-dsh-cua/model-experience/computer-use-skill/kv-cache-effect:
   en: 81c3a588450aae76
   zh: aadfdd09a2ef3aa5

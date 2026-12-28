@@ -31,7 +31,7 @@ Run `dsh --profile web` for browser chat, model and settings management, and ses
 
 Start the GUI, open your browser, and start talking to the agent. The flags fine-tune the invocation.
 
-[Agent Teams UI](../../client/ui-agent-team/README.md) loads with this bundle. Enable it per Session in the model and reasoning menu; shared tasks open below the member tree from the Subagent control.
+[Agent Teams UI](../../client/ui-agent-team/README.md) loads with this bundle. The model and reasoning menu sets Team mode for the current tree and the default for new root Sessions. The Subagent control opens shared tasks below the member tree.
 
 ### Starting the Web GUI
 
@@ -102,7 +102,7 @@ Each browser session selects a shipped preset (`standard` by default). The Agent
 
 Both modes expose read-only runtime inspection through `cordis_inspect`; see [its context effects](../../extensions/tool-cordis/README.md#model-experience). Standard, PTC, and Creator include the `dsh-doc` skill for questions about DSH and requested plugin or preset work. It guides the agent to the installed version's documentation and source. See [Model Experience](#model-experience) for loading and context effects.
 
-The Standard preset mounts [progress-updates](../../context/progress-updates/README.md) to request brief updates before work begins and at natural checkpoints.
+The Standard, PTC, and Creator presets mount [progress-updates](../../context/progress-updates/README.md) to request brief updates before work begins and at natural checkpoints.
 
 The packaged skill uses the custom skill root: a same-named project skill overrides it, and it overrides same-named user skills. One catalog entry wins without an error; see [skill-root priority](../../skill/skill-filesystem/README.md).
 

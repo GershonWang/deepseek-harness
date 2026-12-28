@@ -71,10 +71,17 @@ describe('forge-gitlab plugin', () => {
 
     const readiness = await context.forge.readiness({ forge: 'gitlab', host: 'gitlab.com' }, new AbortController().signal)
 
-    // Windows reports a command path that does not exist as a failed start, the other platforms as a missing tool.
-    expect(['tool-missing', 'unavailable']).toContain(readiness.state)
-    expect(readiness.signIn).toBeNull()
+    expect(readiness).toEqual({ state: 'tool-missing', message: `glab was not found: ${NO_GLAB.glabCommand}`, signIn: null })
     expect(context.forge.repositoryFromRemote('git@gitlab.com:group/app.git')).toMatchObject({ forge: 'gitlab', host: 'gitlab.com' })
+  })
+
+  it('reports tool-missing on every platform when no file has the name of a bare glabCommand', async () => {
+    const context = await forge()
+    await context.plugin(ForgeGitLab, { glabCommand: 'dsh-forge-gitlab-spec-absent-glab' })
+
+    await expect(context.forge.readiness({ forge: 'gitlab', host: 'gitlab.com' }, new AbortController().signal)).resolves.toEqual({
+      state: 'tool-missing', message: 'glab was not found: dsh-forge-gitlab-spec-absent-glab', signIn: null,
+    })
   })
 
   it('registers the glab commands with forge-session while both run', async () => {
@@ -167,8 +174,9 @@ function otherProvider(): Parameters<Context['forge']['register']>[0] {
   const never = (): never => { throw new Error('not called') }
   return {
     forge: 'github', hosts: [], label: 'GitHub', changeRequestNoun: 'pull-request',
-    repositoryFromRemote: () => undefined, changeRequestFromUrl: () => undefined, changeRequestUrl: never, fetch: never,
-    findByHead: never, readiness: never, markReady: never, merge: never, diff: never, fileText: never, fileUrl: never,
+    repositoryFromRemote: () => undefined, changeRequestFromUrl: () => undefined, changeRequestUrl: never,
+    findByHead: never, readiness: never,
+    status: { fetch: never }, actions: { markReady: never, merge: never }, code: { diff: never, fileText: never, fileUrl: never },
   }
 }
 
@@ -217,7 +225,7 @@ describe.skipIf(process.platform === 'win32')('forge-gitlab plugin status querie
     const mergeable = new Map<number, boolean>()
 
     for (const number of [1, 2, 3]) {
-      context.forge.watch(merge(number), (update) => { if ('snapshot' in update) mergeable.set(number, update.snapshot.mergeReady) })
+      context.forge.status.watch(merge(number), (update) => { if ('snapshot' in update) mergeable.set(number, update.snapshot.mergeReady) })
     }
 
     await vi.waitFor(() => { expect(mergeable.size).toBe(3) }, { timeout: 10_000 })
@@ -281,7 +289,7 @@ describe.skipIf(process.platform === 'win32')('forge-gitlab plugin signed-in hos
 
   /** The hosts the GitLab provider lists change requests on. */
   function served(context: Context): readonly string[] {
-    return context.forge.viewerSources().find(source => source.forge === 'gitlab')?.hosts ?? []
+    return context.forge.viewer.sources().find(source => source.forge === 'gitlab')?.hosts ?? []
   }
 
   async function mounted(): Promise<Context> {
@@ -378,6 +386,6 @@ describe.skipIf(process.platform === 'win32')('forge-gitlab plugin signed-in hos
 
     await fiber.dispose()
 
-    expect(context.forge.viewerSources()).toEqual([])
+    expect(context.forge.viewer.sources()).toEqual([])
   })
 })
