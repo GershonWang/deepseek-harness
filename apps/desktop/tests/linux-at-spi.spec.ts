@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   LINUX_ATSPI_CONFIG_NAME,
+  activateLinuxAccessibility,
   hasAccessibilityBusAddress,
+  hasLinuxAtSpiAssets,
   linuxAtSpiAssetsDir,
   processIdsForExecutable,
   renderAccessibilityConfig,
@@ -14,6 +16,22 @@ import {
 describe('linux AT-SPI assets', () => {
   it('resolves the bundled assets under the application prefix', () => {
     expect(linuxAtSpiAssetsDir('/opt/apps/example/files')).toBe('/opt/apps/example/files/share/dsh-atspi')
+  })
+
+  it('requires every bundled AT-SPI asset before activation', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-atspi-assets-'))
+    try {
+      expect(hasLinuxAtSpiAssets(root)).toBe(false)
+      await expect(activateLinuxAccessibility(root)).resolves.toBeUndefined()
+      const assets = join(root, 'share', 'dsh-atspi')
+      await mkdir(assets, { recursive: true })
+      for (const file of ['at-spi-bus-launcher', 'at-spi2-registryd', 'accessibility.conf']) {
+        await writeFile(join(assets, file), '')
+      }
+      expect(hasLinuxAtSpiAssets(root)).toBe(true)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   it('rewrites the accessibility service directory and rejects templates without it', () => {

@@ -225,6 +225,7 @@ const harness = await vi.hoisted(async () => {
     requestSingleInstanceLock: () => true,
     setAsDefaultProtocolClient: vi.fn(),
     commandLine: { getSwitchValue: vi.fn((_name: string) => '') },
+    setAccessibilitySupportEnabled: vi.fn<(enabled: boolean) => void>(),
     exit: vi.fn(),
     relaunch: vi.fn(),
     focus: vi.fn(),

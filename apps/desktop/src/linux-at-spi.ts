@@ -44,6 +44,12 @@ export interface LinuxAccessibilityBus {
   dispose(): Promise<void>
 }
 
+/** 一次可访问性激活的清理句柄，负责停止本次启动的总线并恢复本次修改的全局设置。 */
+export interface LinuxAccessibilityActivation {
+  /** 幂等清理；重复调用不会再次停止总线或改写全局设置。 */
+  dispose(): Promise<void>
+}
+
 /**
  * 由应用安装前缀得到随包 at-spi 资源目录。
  * @param prefix - 应用前缀（例如 `/opt/apps/com.deepseek.dsh-desktop/files`）。
@@ -51,6 +57,18 @@ export interface LinuxAccessibilityBus {
  */
 export function linuxAtSpiAssetsDir(prefix: string): string {
   return join(prefix, ASSETS_RELATIVE)
+}
+
+/**
+ * 判断随包 AT-SPI 总线资产是否完整。
+ * @param prefix - 应用安装前缀。
+ * @returns 所需启动器、注册表守护进程与配置模板都存在时为 true。
+ */
+export function hasLinuxAtSpiAssets(prefix: string): boolean {
+  const assetsDir = linuxAtSpiAssetsDir(prefix)
+  return existsSync(join(assetsDir, 'at-spi-bus-launcher'))
+    && existsSync(join(assetsDir, 'at-spi2-registryd'))
+    && existsSync(join(assetsDir, 'accessibility.conf'))
 }
 
 /**
@@ -198,18 +216,36 @@ async function accessibilityBusAvailable(env: NodeJS.ProcessEnv): Promise<boolea
 /**
  * 打开 `toolkit-accessibility`，让 GTK/Chromium 的桥接器连接可访问性总线。
  * @param env - 子进程环境，需包含会话总线地址。
+ * @returns 本次是否把原本未开启的设置改为 `true`；已开启或设置失败时为 false。
  */
-export async function ensureToolkitAccessibility(env: NodeJS.ProcessEnv): Promise<void> {
+export async function ensureToolkitAccessibility(env: NodeJS.ProcessEnv): Promise<boolean> {
   try {
     const enabled = (await runCommand(
       'gsettings', ['get', 'org.gnome.desktop.interface', 'toolkit-accessibility'], env,
     )).trim()
-    if (enabled === 'true') return
+    if (enabled === 'true') return false
     await runCommand(
       'gsettings', ['set', 'org.gnome.desktop.interface', 'toolkit-accessibility', 'true'], env,
     )
+    return true
   } catch (error) {
     console.warn('desktop: toolkit-accessibility 设置失败', error)
+    return false
+  }
+}
+
+/**
+ * 写入 `toolkit-accessibility`，用于关闭自动电脑操作时恢复本次启用前的设置。
+ * @param env - 子进程环境，需包含会话总线地址。
+ * @param enabled - 要写入的开关值。
+ */
+export async function setToolkitAccessibility(env: NodeJS.ProcessEnv, enabled: boolean): Promise<void> {
+  try {
+    await runCommand(
+      'gsettings', ['set', 'org.gnome.desktop.interface', 'toolkit-accessibility', String(enabled)], env,
+    )
+  } catch (error) {
+    console.warn('desktop: toolkit-accessibility 恢复失败', error)
   }
 }
 
@@ -217,24 +253,27 @@ export async function ensureToolkitAccessibility(env: NodeJS.ProcessEnv): Promis
  * 在 Linux 上确保可访问性总线由随包资产提供。
  *
  * 资产缺失（非玲珑打包或开发运行）时静默返回 undefined；已有 `org.a11y.Bus`
- * 时复用且不接管清理。只有本进程启动的启动器才返回句柄。调用方必须先在启动阶段
- * 确认用户已启用 Linux 自动电脑操作；本函数会写入 `toolkit-accessibility`。
+ * 时复用且不接管清理。只有本进程启动的启动器才返回句柄。默认会写入
+ * `toolkit-accessibility`；需要记录并恢复该设置的调用方应使用
+ * {@link activateLinuxAccessibility}，或传入 `manageToolkitAccessibility: false` 自行管理。
  * @param prefix - 应用前缀，来自 `packagedAppRoot(process.execPath)`。
  * @param env - 子进程环境，默认继承当前进程。
+ * @param options - 是否由本函数管理 toolkit-accessibility。
  * @returns 已启动总线的清理句柄，或 undefined。
  */
 export async function startLinuxAccessibility(
   prefix: string,
   env: NodeJS.ProcessEnv = process.env,
+  options: { readonly manageToolkitAccessibility?: boolean } = {},
 ): Promise<LinuxAccessibilityBus | undefined> {
+  if (!hasLinuxAtSpiAssets(prefix)) return undefined
   const assetsDir = linuxAtSpiAssetsDir(prefix)
   const launcherPath = join(assetsDir, 'at-spi-bus-launcher')
   const registrydPath = join(assetsDir, 'at-spi2-registryd')
   const templatePath = join(assetsDir, 'accessibility.conf')
-  if (!existsSync(launcherPath) || !existsSync(registrydPath) || !existsSync(templatePath)) return undefined
 
-  // 无论总线由谁提供，GTK 应用都依赖这个设置才会暴露可访问性树。
-  await ensureToolkitAccessibility(env)
+  // 动态激活由 activateLinuxAccessibility 记录并恢复该设置，避免重复写入或错误清理。
+  if (options.manageToolkitAccessibility !== false) await ensureToolkitAccessibility(env)
   if (await accessibilityBusAvailable(env)) return undefined
 
   const runtimeDir = join(env.XDG_RUNTIME_DIR ?? tmpdir(), 'dsh-atspi')
@@ -308,6 +347,43 @@ export async function startLinuxAccessibility(
       }
       // registryd 由 dbus-daemon 激活后会自守护，启动器退出并不会带走它。
       await stopRegistryd(registrydPath)
+    },
+  }
+}
+
+/**
+ * 动态启停可访问性总线并恢复本次修改的全局设置。
+ *
+ * 资产缺失时返回 undefined；已有 `org.a11y.Bus` 时复用它但不会停止它。关闭句柄会停止
+ * 本进程启动的总线，并仅在本次确实把 `toolkit-accessibility` 从未开启改为开启时恢复原值，
+ * 不覆盖用户原本已开启的全局无障碍偏好。
+ * @param prefix - 应用安装前缀。
+ * @param env - 子进程环境，默认继承当前进程。
+ * @returns 激活句柄，或资产缺失时为 undefined。
+ */
+export async function activateLinuxAccessibility(
+  prefix: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<LinuxAccessibilityActivation | undefined> {
+  if (!hasLinuxAtSpiAssets(prefix)) return undefined
+  const toolkitChanged = await ensureToolkitAccessibility(env)
+  let bus: LinuxAccessibilityBus | undefined
+  try {
+    bus = await startLinuxAccessibility(prefix, env, { manageToolkitAccessibility: false })
+  } catch (error) {
+    if (toolkitChanged) await setToolkitAccessibility(env, false)
+    throw error
+  }
+  let disposed = false
+  return {
+    async dispose(): Promise<void> {
+      if (disposed) return
+      disposed = true
+      try {
+        await bus?.dispose()
+      } finally {
+        if (toolkitChanged) await setToolkitAccessibility(env, false)
+      }
     },
   }
 }

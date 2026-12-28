@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { linuxCuaEnabledAtStartup } from '../src/linux-cua-startup.ts'
+import { linuxCuaEnabledAtStartup, readLinuxCuaEnabled } from '../src/linux-cua-startup.ts'
 
 const roots: string[] = []
 
@@ -22,6 +22,7 @@ describe('Linux CUA startup profile check', () => {
     const dir = await profile()
     expect(linuxCuaEnabledAtStartup(dir)).toBe(true)
     expect(linuxCuaEnabledAtStartup(join(dir, 'missing'))).toBe(true)
+    expect(readLinuxCuaEnabled(dir)).toBe(true)
   })
 
   it('honors the built-in Computer use switch and a disabled row', async () => {
@@ -41,5 +42,6 @@ describe('Linux CUA startup profile check', () => {
   it('is off when the profile patch cannot be read', async () => {
     const dir = await profile('- id: [\n')
     expect(linuxCuaEnabledAtStartup(dir)).toBe(false)
+    expect(() => readLinuxCuaEnabled(dir)).toThrow()
   })
 })

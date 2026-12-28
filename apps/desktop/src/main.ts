@@ -16,9 +16,8 @@ import {
   restorePlacement,
   type WindowPlacement,
 } from './window-state.ts'
-import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { adoptMovedAppImage, installLinuxAppImageEntry } from './linux-appimage-entry.ts'
 import { fileURLToPath } from 'node:url'
 import {
@@ -47,8 +46,8 @@ import {
 } from './profile-migration.ts'
 import { buildMigrationView, DesktopMigrationDialog, migrationPreloadPath } from './migration-dialog.ts'
 import { applyHostEscapeEnvironment, pruneLegacyLinglongWrappers } from './linglong-host.ts'
-import { linuxAtSpiAssetsDir, startLinuxAccessibility } from './linux-at-spi.ts'
-import { linuxCuaEnabledAtStartup } from './linux-cua-startup.ts'
+import { hasLinuxAtSpiAssets } from './linux-at-spi.ts'
+import { LinuxCuaRuntime } from './linux-cua-runtime.ts'
 import { bridgeDdeTheme } from './dde-appearance.ts'
 import { applyGitEnvironment, packagedAppRoot, resolveGitEnvironment } from './git-environment.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
@@ -677,14 +676,24 @@ async function main(): Promise<void> {
   // in step with its own dark mode. Only Linux participates: on Windows and macOS the
   // platform answer is already the right one, and reading a Deepin service there
   // would override a palette the operating system resolved correctly.
-  // Linux 随包 AT-SPI 总线：宿主机可能没有 at-spi2-core；只有用户启用了自动电脑操作，
-  // 才在创建窗口与 Host 之前启动它，让 Chromium 与 GTK 应用从启动起就能发现可访问性总线。
-  const linuxAccessibility = linuxCuaStartupEnabled
-    ? await startLinuxAccessibility(packagedAppRoot(process.execPath)).catch((error: unknown) => {
-      console.warn('desktop: AT-SPI 可访问性总线启动失败', error)
-      return undefined
-    })
-    : undefined
+  // Linux 自动电脑操作的运行时管理器：在创建窗口与 Host 前启动可访问性总线，并在
+  // profile 开关变化时实时启停总线与 Chromium 渲染器可访问性，不要求重启客户端。
+  let linuxCuaRuntime: LinuxCuaRuntime | undefined
+  if (process.platform === 'linux' && app.isPackaged) {
+    const prefix = packagedAppRoot(process.execPath)
+    if (hasLinuxAtSpiAssets(prefix)) {
+      const runtime = new LinuxCuaRuntime({ profileDir: paths.profile, prefix, app })
+      try {
+        await runtime.start()
+        linuxCuaRuntime = runtime
+      } catch (error) {
+        console.warn('desktop: Linux 自动电脑操作运行时初始化失败', error)
+        await runtime.dispose().catch((disposeError: unknown) => {
+          console.warn('desktop: Linux 自动电脑操作运行时清理失败', disposeError)
+        })
+      }
+    }
+  }
   const ddeTheme = bridgeDdeTheme(nativeTheme, { enabled: process.platform === 'linux' })
   app.on('will-quit', () => {
     ddeTheme.dispose()
@@ -2209,7 +2218,7 @@ async function main(): Promise<void> {
       }),
       platformView.dispose(),
       disposeFileDrag(),
-      linuxAccessibility?.dispose() ?? Promise.resolve(),
+      linuxCuaRuntime?.dispose() ?? Promise.resolve(),
     ].map(cleanup => cleanup.catch((error: unknown) => { console.error(error) })))
       .then(() => { app.quit() })
   }
@@ -2298,17 +2307,6 @@ async function main(): Promise<void> {
     window.webContents.openDevTools({ mode: 'detach' })
   }
   publishUpdate(updateState)
-}
-
-// Linux 用户显式启用了自动电脑操作且随包资产存在时，才强制 Chromium 暴露渲染器
-// 可访问性树，供 Cua Driver 读取本应用窗口的元素，而不是只靠截图。必须早于 app ready 设置。
-const linuxCuaStartupEnabled = process.platform === 'linux' && app.isPackaged
-  && linuxCuaEnabledAtStartup(resolveDesktopPaths().profile)
-if (linuxCuaStartupEnabled) {
-  const accessibilityAssets = linuxAtSpiAssetsDir(dirname(dirname(process.execPath)))
-  if (existsSync(join(accessibilityAssets, 'at-spi-bus-launcher'))) {
-    app.commandLine.appendSwitch('force-renderer-accessibility')
-  }
 }
 
 const launchIdentity = process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE
