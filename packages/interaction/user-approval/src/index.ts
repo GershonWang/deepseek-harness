@@ -49,6 +49,7 @@ declare module '@deepseek-ai/dsh-session/types' {
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalRequestId } from './types.ts'
 import type { ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
+import { sendDesktopAttention } from '@deepseek-ai/dsh-desktop-attention'
 
 export { ApprovalRequestId } from './types.ts'
 export type { ApprovalOutcome } from './types.ts'
@@ -305,6 +306,7 @@ export class ApprovalService extends Service {
     try {
       // A listener of `agent/paused` may abort the signal before the waterfall starts.
       if (signal?.aborted) return 'cancelled'
+      sendDesktopAttention('approval')
       // Enter the promise chain BEFORE dispatching: a listener that throws
       // SYNCHRONOUSLY (before its first await) must land in the same rejection
       // path as an async one — `Promise.resolve(call())` would let it escape

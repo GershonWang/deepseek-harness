@@ -25,6 +25,7 @@ import { ApiSessionList } from './list.ts'
 import { SessionSkillCatalog } from './skill-catalog.ts'
 import { SessionMediaReferences } from './media-references.ts'
 import { ArchivedSessionGate } from './archived-session-gate.ts'
+import { sendDesktopAttention } from '@deepseek-ai/dsh-desktop-attention'
 import type {
   SessionAttachmentRequest,
   SessionAttachmentValue,
@@ -181,6 +182,8 @@ export class SessionController extends TypertRemoteService {
     ctx.on('agent/disposed', publishAgentAvailability)
     ctx.on('agent/status', ({ agent, status }) => {
       ctx.emit('api-session/status', agent.id, status === 'running')
+      // 一轮工作结束（running → idle）时提醒用户；Desktop 侧按 kind 聚合避免刷屏。
+      if (status === 'idle') sendDesktopAttention('session-done')
     })
     ctx.on('agent/error', ({ agent, error }) => {
       ctx.emit('api-session/error', agent.id, errorChain(error))

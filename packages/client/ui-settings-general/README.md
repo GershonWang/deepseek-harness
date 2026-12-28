@@ -119,6 +119,9 @@ Access: the settings shell, `settingsNavigation`, and the `settings.open` shortc
 
 Desktop also contributes an **Update channel** row to General when the preload exposes the channel API, always offering **Stable** (`stable`) and **Development** (`develop`), plus **Nightly** (`nightly`) when `unlocked` is `true`. Public channel changes preserve valid unlock eligibility; only the separate warning confirmation grants it. Selecting the current healthy channel leaves downloads and prepared updates intact without a save or notification. Selecting another channel calls Electron directly and temporarily displays that choice with a spinner. The reply settles the selection against actual shell state; failure rolls it back. A shell-owned toast reports success or a short save failure, including after Settings closes. Startup settings errors use a ten-second toast with a details action; dismissing it does not clear the error. Persistent updater suspensions remain in the update indicator; a failed save does not create one. Ordinary browsers omit this row. File ownership and restart rules are documented in [local desktop settings](../../../apps/desktop/README.md#local-desktop-settings).
 
+Desktop also contributes one switch per reminder category to the **Notifications** group when the preload exposes the attention bridge: approval requests, questions, session reminders, new messages, background jobs, goals, team tasks, and session completion. Each row writes directly to the Electron-owned settings file through the isolated bridge, shows the pending value until the shell replies, and displays an inline error when saving fails. Rows are absent in ordinary browsers and when the shell carries no attention bridge.
+
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

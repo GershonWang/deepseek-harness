@@ -184,6 +184,7 @@
     { "path": "./packages/connector/cli-account" },
     { "path": "./packages/connector/upstream-skills" },
     { "path": "./packages/util/time" },
+    { "path": "./packages/util/desktop-attention" },
     { "path": "./packages/util/timeout" },
     { "path": "./packages/util/crypto" },
     { "path": "./packages/util/text-search" },

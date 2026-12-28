@@ -343,6 +343,8 @@ Once installation eligibility is revoked, obsolete-file removal failures do not 
 
 Updater adapter compatibility and platform version records are documented in [Electron updater compatibility](tests/updates/electron-updater/README.md).
 
+Desktop attention notifications use a separate `attention` object in the same file with eight per-category switches — approval requests, questions, session reminders, new messages, settled background jobs, completed goals, completed team tasks, and completed session turns. Every switch defaults on. Host packages report only the event category over their private IPC channel ([desktop-attention](../../packages/util/desktop-attention/README.md)); the main process reads the current switches and locale, skips notices while a DeepSeek Harness window is focused, merges repeated notices of one category for five seconds (30 seconds for session completion), sends them through `gdbus` on Linux, and falls back to Electron's `Notification` on other platforms or when `gdbus` fails. Clicking a notification focuses the application. **Settings → General → Notifications** offers one switch per category; a failed save keeps the previous value and shows an inline error, and a successful save applies to the next event without restarting.
+
 <a id="mandatory-update-policy"></a>
 
 ### Mandatory update policy

@@ -119,6 +119,9 @@ ctx.slots.inject('settings.general.group.acme.item', () => ctx.slots.register({
 
 当预加载提供渠道 API 时，桌面版还会在通用设置中注册**更新渠道**，始终提供**正式版**（`stable`）和**开发版**（`develop`），`unlocked` 为 `true` 时另提供**每日构建**（`nightly`）。公开渠道切换保留有效解锁资格，只有独立的风险确认才授予新资格。重复选择当前正常渠道不会保存、提示或影响下载与待安装更新。选择其他渠道直接调用 Electron，等待期间显示所选项和加载指示；返回后按实际运行状态确定选项，失败则回滚。由 shell 持有的 toast 显示成功或简短保存失败，关闭设置后仍可见。启动配置错误使用可查看详情的十秒 toast；提示消失不会清除错误。持续的更新暂停保留在更新入口；保存失败本身不会产生暂停。普通浏览器不显示该行。文件归属和重启规则见[本地桌面设置](../../../apps/desktop/README.zh.md#local-desktop-settings)。
 
+Desktop 在预加载全局提供 attention 桥时，还会向**通知**分组贡献每个提醒类别一行的开关：审批请求、提问、会话提醒、新消息、后台任务、目标、团队任务和会话完成。每一行通过隔离桥直接写入 Electron 持有的设置文件，在 Desktop 主进程回复前显示待定值，保存失败时显示行内错误。普通浏览器或 Desktop 未提供 attention 桥时不显示这些行。
+
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

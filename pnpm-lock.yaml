@@ -2093,6 +2093,9 @@ importers:
 
   packages/api/session-controller:
     dependencies:
+      '@deepseek-ai/dsh-desktop-attention':
+        specifier: workspace:*
+        version: link:../../util/desktop-attention
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -17623,6 +17626,9 @@ importers:
 
   packages/goal/goal:
     dependencies:
+      '@deepseek-ai/dsh-desktop-attention':
+        specifier: workspace:*
+        version: link:../../util/desktop-attention
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -18426,6 +18432,9 @@ importers:
 
   packages/interaction/user-approval:
     dependencies:
+      '@deepseek-ai/dsh-desktop-attention':
+        specifier: workspace:*
+        version: link:../../util/desktop-attention
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -18469,6 +18478,9 @@ importers:
 
   packages/interaction/user-questions:
     dependencies:
+      '@deepseek-ai/dsh-desktop-attention':
+        specifier: workspace:*
+        version: link:../../util/desktop-attention
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -18542,6 +18554,9 @@ importers:
 
   packages/jobs/jobs-local:
     dependencies:
+      '@deepseek-ai/dsh-desktop-attention':
+        specifier: workspace:*
+        version: link:../../util/desktop-attention
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -19975,6 +19990,9 @@ importers:
 
   packages/schedule/schedule:
     dependencies:
+      '@deepseek-ai/dsh-desktop-attention':
+        specifier: workspace:*
+        version: link:../../util/desktop-attention
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -22880,6 +22898,9 @@ importers:
 
   packages/subagent/subagent:
     dependencies:
+      '@deepseek-ai/dsh-desktop-attention':
+        specifier: workspace:*
+        version: link:../../util/desktop-attention
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -23590,6 +23611,9 @@ importers:
 
   packages/team/agent-team:
     dependencies:
+      '@deepseek-ai/dsh-desktop-attention':
+        specifier: workspace:*
+        version: link:../../util/desktop-attention
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -24490,6 +24514,12 @@ importers:
         version: link:../../../vendor/cordis
 
   packages/util/deque:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
+  packages/util/desktop-attention:
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~

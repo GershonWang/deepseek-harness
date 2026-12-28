@@ -54,6 +54,7 @@ Each package provides one primitive or one data set; open a package page for how
 | [`output-retention/`](output-retention/README.md) | Bounds model-facing output and reports exact omission metadata |
 | [`time/`](time/README.md) | Parses strict instants, local calendars, and caller-reported IANA zones, and holds a millisecond span |
 | [`timeout/`](timeout/README.md) | Deadline arithmetic, signal fusion, and timeout-versus-cancel classification |
+| [`desktop-attention/`](desktop-attention/README.md) | Sends Host packages' advisory attention categories to the Desktop main process over its private Node IPC channel |
 
 -----
 

@@ -766,6 +766,7 @@
       "@deepseek-ai/dsh-text-to-speech": ["./packages/experimental/text-to-speech/src"],
       "@deepseek-ai/dsh-text-to-speech-deepseek": ["./packages/experimental/text-to-speech-deepseek/src"],
       "@deepseek-ai/dsh-time-context": ["./packages/context/time-context/src"],
+      "@deepseek-ai/dsh-desktop-attention": ["./packages/util/desktop-attention/src"],
       "@deepseek-ai/dsh-timeout": ["./packages/util/timeout/src"],
       "@deepseek-ai/dsh-tmux-context": ["./packages/context/tmux-context/src"],
       "@deepseek-ai/dsh-token-meter": ["./packages/llm/token-meter/src"],

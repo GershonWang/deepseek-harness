@@ -30,6 +30,7 @@
     "src/continuation.ts"
   ],
   "references": [
+    { "path": "../../util/desktop-attention" },
     {
       "path": "../gateway/tsconfig.host.json"
     },

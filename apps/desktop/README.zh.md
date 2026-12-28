@@ -343,6 +343,8 @@ UI 切换期间，选择器显示待应用选项和加载指示；失败时恢�
 
 更新适配层兼容性和平台版本记录见 [Electron updater 兼容性](tests/updates/electron-updater/README.zh.md)。
 
+桌面关注事件通知在同一文件的独立 `attention` 对象中保存八个按类别划分的开关——审批请求、提问、会话提醒、新消息、后台任务结束、目标完成、团队任务完成、会话回合完成。所有开关默认开启。Host 包只通过私有 IPC 通道报告事件类别（[desktop-attention](../../packages/util/desktop-attention/README.zh.md)）；主进程读取当前开关与语言，在 DeepSeek Harness 任一窗口聚焦时不弹通知，对同一类别的重复消息在五秒内（会话回合完成为 30 秒）合并，Linux 上通过 `gdbus` 发送，其他平台或 `gdbus` 失败时回退到 Electron 的 `Notification`。点击通知会聚焦应用。**设置 → 通用设置 → 通知** 为每个类别提供一个开关；保存失败时保留原值并显示行内错误，保存成功后从下一次事件起生效，无需重启。
+
 <a id="mandatory-update-policy"></a>
 
 ### 强制更新策略

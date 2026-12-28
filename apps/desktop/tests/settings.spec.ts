@@ -8,6 +8,11 @@ import { readDesktopSettings } from '../src/settings.ts'
 
 vi.mock('node:fs/promises', async importOriginal => ({ ...await importOriginal<typeof import('node:fs/promises')>() }))
 
+const DEFAULT_ATTENTION = {
+  approval: true, askUser: true, reminder: true, message: true,
+  jobDone: true, goalDone: true, teamDone: true, sessionDone: true,
+}
+
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}) })
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -24,7 +29,7 @@ it('creates a discoverable version 1 default file on first launch without touchi
   rmSync(join(userData, 'desktop'), { recursive: true })
   writeFileSync(join(userData, 'keybindings.json'), 'existing shortcuts\n')
   expect(await readDesktopSettings(userData)).toEqual({
-    linuxTrayEnabled: true, updates: { allowTestAuthPopupWindow: false }, window: undefined,
+    linuxTrayEnabled: true, updates: { allowTestAuthPopupWindow: false }, window: undefined, attention: DEFAULT_ATTENTION,
   })
   expect(readFileSync(path, 'utf8')).toBe('{\n  "version": "1",\n  "updates": {\n    "allowTestAuthPopupWindow": false,\n    "channel": "stable"\n  }\n}\n')
   expect(readFileSync(join(userData, 'keybindings.json'), 'utf8')).toBe('existing shortcuts\n')
@@ -99,6 +104,7 @@ it('restores the saved window geometry next to the popup preference', async () =
     linuxTrayEnabled: true,
     updates: { allowTestAuthPopupWindow: true },
     window,
+    attention: DEFAULT_ATTENTION,
   })
 })
 
@@ -111,6 +117,7 @@ it('ignores a corrupt window entry without suspending the popup preference or re
     linuxTrayEnabled: true,
     updates: { allowTestAuthPopupWindow: true },
     window: undefined,
+    attention: DEFAULT_ATTENTION,
   })
   expect(console.warn).not.toHaveBeenCalled()
   expect(readFileSync(path, 'utf8')).toBe(raw)
@@ -127,7 +134,7 @@ it('keeps valid update preferences when the invalid tray setting warning fails',
   writeFileSync(path, '{"version":"1","linuxTrayEnabled":"false","updates":{"allowTestAuthPopupWindow":true,"channel":"stable"}}')
   vi.mocked(console.warn).mockImplementation(() => { throw new Error('output unavailable') })
   expect(await readDesktopSettings(userData)).toEqual({
-    linuxTrayEnabled: true, updates: { allowTestAuthPopupWindow: true }, window: undefined,
+    linuxTrayEnabled: true, updates: { allowTestAuthPopupWindow: true }, window: undefined, attention: DEFAULT_ATTENTION,
   })
   expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('linuxTrayEnabled'))
 })

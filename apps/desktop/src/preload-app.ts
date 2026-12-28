@@ -1,7 +1,7 @@
 import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/types'
 /** Origin-scoped boot, native directory selection, host paths of picked files, and update presentation with native confirmation actions. */
 
-import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type { DesktopAttentionKey, DesktopAttentionPreferences, DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_IPC, SCHEME, UPDATE_AVAILABILITY_ARGUMENT, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
@@ -72,6 +72,16 @@ function createProductApi(): DshDesktopProductApi {
         const handle = (_event: Electron.IpcRendererEvent, snapshot: ShortcutConfigSnapshot): void => { listener(snapshot) }
         ipcRenderer.on(DESKTOP_IPC.shortcutsChanged, handle)
         return () => { ipcRenderer.off(DESKTOP_IPC.shortcutsChanged, handle) }
+      },
+    },
+    attention: {
+      get: () => ipcRenderer.invoke(DESKTOP_IPC.attentionGet) as Promise<DesktopAttentionPreferences>,
+      set: (key: DesktopAttentionKey, enabled: boolean) =>
+        ipcRenderer.invoke(DESKTOP_IPC.attentionSet, key, enabled) as Promise<DesktopAttentionPreferences>,
+      subscribe(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, preferences: DesktopAttentionPreferences): void => { listener(preferences) }
+        ipcRenderer.on(DESKTOP_IPC.attentionChanged, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.attentionChanged, handle) }
       },
     },
     textures: createSharedTextureClientExport(ipcRenderer),
