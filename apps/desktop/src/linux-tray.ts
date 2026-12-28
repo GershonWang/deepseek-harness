@@ -24,6 +24,10 @@ export async function hasLinuxTrayHost(): Promise<boolean> {
 }
 
 /** Check the current session's tray host and the Electron process's own registered indicator before hiding the workspace.
+ *
+ * StatusNotifierItem service names carry the owning process id (`org.freedesktop.StatusNotifierItem-<pid>-1` or the
+ * KDE equivalent). Match that id instead of asking D-Bus for the owner pid: inside the Linglong sandbox the session
+ * bus runs in the host PID namespace and reports a different pid than the process's own namespace.
  * @returns False when the host, item, or bus query is unavailable.
  */
 export async function hasLinuxTrayItem(): Promise<boolean> {
@@ -35,6 +39,12 @@ export async function hasLinuxTrayItem(): Promise<boolean> {
     // GNOME AppIndicator separates a unique bus name from its object path with @.
     const [service] = item.split(/[@/]/u)
     if (!service) continue
+    const encoded = /^org\.(?:freedesktop|kde)\.StatusNotifierItem-(\d+)-\d+$/u.exec(service)
+    if (encoded !== null) {
+      if (Number(encoded[1]) === process.pid) return true
+      continue
+    }
+    // Indicators that use a unique bus name instead of the pid-based service still identify their owner through D-Bus.
     const pid = await trayValue('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID', 's', service)
     if (Array.isArray(pid) && pid[0] === process.pid) return true
   }
