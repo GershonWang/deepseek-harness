@@ -46,6 +46,9 @@ kind: "package-reference"
 | `allowedApps` | `[]` | 首次访问用户画像权限存储时导入的长期应用授权；每项需要 `id`（64 位小写十六进制）和 `name`。 |
 | `timeoutMs` | `30000` | 用户画像锁与操作的等待预算，毫秒。 |
 | `hostLaunchWatchMs` | `1000` | 宿主逃逸应用启动的早期失败观察窗口，毫秒；仅在声明 Linux 宿主逃逸通道时生效。 |
+| `waylandBackend` | `false` | 在 Linux 上启用实验性的 CUA Driver Wayland 后端（`CUA_DRIVER_RS_ENABLE_WAYLAND=1`）。在受支持的合成器上提供窗口树查看与截图；鼠标键盘输入仍依赖受支持的 Wayland 输入后端。 |
+
+在 Linux Wayland 下，可在 profile 的 `cordis.patch.yml` 中加入 `- id: cua-driver-native` 及 `config: { waylandBackend: true }`（或在启动 Host 前导出 `CUA_DRIVER_RS_ENABLE_WAYLAND=1`）启用实验后端；修改 CUA Driver 后端后需要重启 Host。未启用时，纯 Wayland 会话仍不受支持。
 
 当组合提供 `profileContext` 和 `storageDomain` 时，用户画像权限存储会持久化应用决策；缺少它们时，决策只在进程生命周期内有效。
 
@@ -152,7 +155,7 @@ On macOS, cursor-overlay operations may return facility_unavailable even when sc
 此软件包保留上游驱动的平台和应用限制。
 
 - **主机权限与图形会话**——npm 安装不会授予桌面访问权限或创建图形会话。
-- **Linux 会话要求**——Linux 支持需要 X11，以及可用的 AT-SPI 可访问性总线和 X11 输入注入；暂不完整支持 Wayland 会话。共享权限页会显示观测到的状态。
+- **Linux 会话要求**——Linux 的输入需要 X11、可用的 AT-SPI 可访问性总线和 X11 输入注入。显式启用的实验性 Wayland 后端可在受支持的合成器上提供窗口树查看与截图，但缺少受支持的 Wayland 输入后端（例如可用的 portal/libei RemoteDesktop 后端）时仍无法注入鼠标键盘输入。共享权限页会显示观测到的状态。
 - **Linux 应用图标与不稳定回退**——Linux 提供者目前不上报应用图标；无法读取可执行路径的应用会使用基于 pid 的身份，该身份在重启后可能变化。
 - **宿主应用启动**——仅在沙箱声明宿主逃逸通道时，提供者才能发现并启动宿主桌面条目；没有该通道时，提供者只能看到其进程命名空间内可用的应用。
 - **原生光标覆盖层**——无界面的 macOS Node 主机可能对覆盖层操作返回 `facility_unavailable`，同时截图和后台输入仍可用。

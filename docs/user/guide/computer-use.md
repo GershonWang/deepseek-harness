@@ -98,7 +98,7 @@ If Smart App Control blocks the locally compiled helper, you have three options:
 <a id="limitations"></a>
 ## Limitations
 
-- Computer use supports macOS 14 or later, Windows 11 x64, and Linux through the optional Linux bundle, which requires an X11 session and an available AT-SPI accessibility bus and does not fully support Wayland. The Windows npm package ships the x64 helper. To use that package on Windows ARM64, set `helperPath` to an ARM64 build (see the [Windows provider guide](../../../packages/computer-use/cua-windows/README.md#setup)). WSL is not supported.
+- Computer use supports macOS 14 or later, Windows 11 x64, and Linux (through the built-in Computer use switch). Linux input requires an X11 session with an available AT-SPI accessibility bus; on Wayland, enabling the experimental CUA Driver Wayland backend allows window inspection and screenshots, while mouse and keyboard input remains unavailable without a supported Wayland input backend. The Windows npm package ships the x64 helper. To use that package on Windows ARM64, set `helperPath` to an ARM64 build (see the [Windows provider guide](../../../packages/computer-use/cua-windows/README.md#setup)). WSL is not supported.
 - Some system apps on macOS and Windows do not support computer use. On Windows, apps running with elevated privileges (such as administrator) cannot be controlled from a standard user session.
 - A locked screen on macOS or Windows, or a User Account Control (UAC) prompt on Windows, blocks the agent. Unlock your computer or respond to the prompt to continue.
 

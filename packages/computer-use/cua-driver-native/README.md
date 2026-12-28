@@ -46,6 +46,9 @@ The provider loads the exact Cua Driver npm version declared in [package.json](p
 | `allowedApps` | `[]` | Saved application grants to import on the first access to the profile permission store. Each entry needs an `id` (64 lowercase hex characters) and `name`. |
 | `timeoutMs` | `30000` | Profile lock and operation wait budget in milliseconds. |
 | `hostLaunchWatchMs` | `1000` | Early-failure watch window for a host-escape application launch in milliseconds; applies only when the Linux host-escape channel is declared. |
+| `waylandBackend` | `false` | Opts in to the experimental CUA Driver Wayland backend on Linux (`CUA_DRIVER_RS_ENABLE_WAYLAND=1`). It provides window inspection and screenshots where supported; pointer and keyboard injection still requires a supported Wayland input backend. |
+
+On Linux Wayland, add `- id: cua-driver-native` with `config: { waylandBackend: true }` to the profile's `cordis.patch.yml` (or export `CUA_DRIVER_RS_ENABLE_WAYLAND=1` before starting the Host) to enable the experimental backend; changing CUA Driver's backend requires restarting the Host. Without it, pure Wayland sessions remain unsupported.
 
 The profile permission store persists application decisions when the composition provides `profileContext` and `storageDomain`; without them, decisions last for the process lifetime.
 
@@ -152,7 +155,7 @@ An unchanged catalog preserves its tool-definition prefix. Tool results append t
 The package preserves the upstream driver's platform and application limits.
 
 - **Host permissions and graphics session** — npm installation does not grant desktop access or create a graphical session.
-- **Linux session requirements** — Linux support requires X11 with the AT-SPI accessibility bus and X11 input injection; Wayland sessions are not fully supported. The shared permission page shows the observed status.
+- **Linux session requirements** — Linux input requires X11 with the AT-SPI accessibility bus and X11 input injection. The opt-in experimental Wayland backend provides window inspection and screenshots on supported compositors, but pointer and keyboard injection remains unavailable without a supported Wayland input backend (for example a working portal/libei RemoteDesktop backend). The shared permission page shows the observed status.
 - **Linux application icons and unstable fallbacks** — the Linux provider currently reports no application icons, and applications whose executable path cannot be read receive a pid-based identity that can change between launches.
 - **Host application launch** — Host desktop entries are discovered and launched only when the sandbox declares a host-escape channel; without it, the provider sees only applications available in its process namespace.
 - **Native cursor overlay** — a headless macOS Node host can receive `facility_unavailable` for overlay operations while screenshots and background input remain usable.

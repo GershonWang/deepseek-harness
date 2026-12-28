@@ -98,7 +98,7 @@
 <a id="limitations"></a>
 ## 使用限制
 
-- 自动电脑操作支持 macOS 14 及以上版本、Windows 11 x64，以及启用可选 Linux 组合包后的 Linux；Linux 上要求 X11 会话与可用的 AT-SPI 可访问性总线，暂不完整支持 Wayland。Windows npm 安装包自带 x64 辅助程序。在 Windows ARM64 上使用该包时，请将 `helperPath` 指向 ARM64 构建产物（参见 [Windows 后端说明](../../../packages/computer-use/cua-windows/README.zh.md#setup)）。不支持 WSL。
+- 自动电脑操作支持 macOS 14 及以上版本、Windows 11 x64，以及内置“自动电脑操作”开关控制的 Linux。Linux 的输入控制要求 X11 会话与可用的 AT-SPI 可访问性总线；在 Wayland 下启用实验性的 CUA Driver Wayland 后端可查看窗口树与截图，但缺少受支持的 Wayland 输入后端时仍无法注入鼠标键盘输入。Windows npm 安装包自带 x64 辅助程序。在 Windows ARM64 上使用该包时，请将 `helperPath` 指向 ARM64 构建产物（参见 [Windows 后端说明](../../../packages/computer-use/cua-windows/README.zh.md#setup)）。不支持 WSL。
 - macOS 和 Windows 上的部分系统应用不支持自动电脑操作。在 Windows 上，以管理员等更高权限运行的应用无法在普通用户会话中操作。
 - macOS 或 Windows 锁屏，或 Windows 弹出用户账户控制（UAC）提示时，智能体操作会被阻止。请先解锁电脑或处理提示，再继续执行任务。
 

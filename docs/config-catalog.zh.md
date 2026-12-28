@@ -1241,10 +1241,12 @@ export interface Config {
 - `source`: [`packages/computer-use/cua-driver-native/src/index.ts`](../packages/computer-use/cua-driver-native/src/index.ts)
 
 ```ts config-catalog
-/** Linux Cua Driver 的授权、系统输入与画像配置。 */
+/** Linux Cua Driver 的授权、系统输入、画像与实验性后端配置。 */
 export interface Config extends LinuxCuaAccessConfig {
   /** 玲珑宿主启动器的早期失败观察窗口，毫秒；无宿主逃逸通道时不生效。 */
   hostLaunchWatchMs: number
+  /** 在 Linux Wayland 会话中启用实验性原生 Wayland 后端；仅支持窗口树与截图，鼠标键盘输入仍受平台限制。 */
+  waylandBackend: boolean
 }
 
 /** Linux 提供方暴露的授权与系统输入配置。 */

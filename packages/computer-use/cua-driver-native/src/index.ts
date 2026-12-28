@@ -9,6 +9,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { CuaConfigFields } from '@deepseek-ai/dsh-cua/config'
 import type { ComputerUseProviderName } from '@deepseek-ai/dsh-computer-use/types'
 import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
+import { enableWaylandBackend } from './wayland.ts'
 import { createMcpToolDefinition } from '@deepseek-ai/dsh-mcp-client'
 import { z } from 'zod'
 import type { CuaDriver as NativeDriver } from '@trycua/cua-driver'
@@ -29,10 +30,12 @@ export const name = 'cua-driver-native'
 /** Services required before the native runtime can publish tools. */
 export const inject = ['computerUse', 'tools', 'systemPrompt', 'agents']
 
-/** Linux Cua Driver 的授权、系统输入与画像配置。 */
+/** Linux Cua Driver 的授权、系统输入、画像与实验性后端配置。 */
 export interface Config extends LinuxCuaAccessConfig {
   /** 玲珑宿主启动器的早期失败观察窗口，毫秒；无宿主逃逸通道时不生效。 */
   hostLaunchWatchMs: number
+  /** 在 Linux Wayland 会话中启用实验性原生 Wayland 后端；仅支持窗口树与截图，鼠标键盘输入仍受平台限制。 */
+  waylandBackend: boolean
 }
 
 /** 校验 CUA 工具授权、系统输入门槛与画像存储相关配置。 */
@@ -43,6 +46,7 @@ export const Config = Schema.object({
   allowedApps: CuaConfigFields.allowedApps,
   timeoutMs: CuaConfigFields.timeoutMs,
   hostLaunchWatchMs: Schema.number().step(1).min(1).max(600_000).default(1000),
+  waylandBackend: Schema.boolean().default(false),
 }) satisfies Schema<Record<string, unknown>, Config>
 
 const ToolCatalog = z.object({
@@ -76,6 +80,7 @@ On macOS, cursor-overlay operations may return facility_unavailable even when sc
  * @returns after native import, runtime creation, and tool discovery complete.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
+  if (process.platform === 'linux' && config.waylandBackend) enableWaylandBackend()
   const lifetime = new AbortController()
   const pending = new Set<Promise<unknown>>()
   let driver: NativeDriver | undefined
