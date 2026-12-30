@@ -411,6 +411,7 @@ describe('translation scope discovery', () => {
     'linglong/overlay/build_base/upperdir/usr/share/doc/jq/README.md',
     'linglong/output/binary/files/node/README.md',
     'apps/linyaps/desktop-linglong/stage/resources/runtime/pnpm/README.md',
+    'apps/linyaps/desktop-linglong/stage-arm64/resources/runtime/pnpm/README.md',
   ])('excludes non-source or non-README path %s', (file) => {
     expect(isTranslationScopeFile(file)).toBe(false)
   })

@@ -87,6 +87,7 @@ const SOURCE_EXCLUDES = [
   // 玲珑模块的 stage 树是 prepare-offline 每次重建的暂存产物（已 gitignore），
   // 其中的 pnpm 等第三方可执行文件不是本仓库编写的入口，不参与分类。
   'apps/linyaps/desktop-linglong/stage/**',
+  'apps/linyaps/desktop-linglong/stage-*/**',
 ]
 
 /** Convert a host path from glob output to the repository's slash form. */

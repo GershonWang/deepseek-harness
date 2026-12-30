@@ -145,6 +145,7 @@ export const TRANSLATION_SCOPE_GLOB_EXCLUDES = [
   'apps/cli/docs/**',
   '.artifacts/**',
   'apps/linyaps/desktop-linglong/stage/**',
+  'apps/linyaps/desktop-linglong/stage-*/**',
   'linglong/**',
   'python/sdk-runtime/src/deepseek_harness_runtime/runtime/**',
   'vendor/**',
@@ -163,7 +164,7 @@ function isTranslationSourceExcluded(file: string): boolean {
     || segment.startsWith('.node-next-types-'))
     || file.startsWith('apps/web/dist/')
     || file.startsWith('apps/cli/docs/')
-    || file.startsWith('apps/linyaps/desktop-linglong/stage/')
+    || /^apps\/linyaps\/desktop-linglong\/stage(?:-[^/]+)?\//u.test(file)
     || file.startsWith('linglong/')
     || file.startsWith('python/sdk-runtime/src/deepseek_harness_runtime/runtime/')
 }
