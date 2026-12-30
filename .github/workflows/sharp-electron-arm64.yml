@@ -6,6 +6,10 @@ name: Build sharp-electron linux-arm64
 # 由 apps/desktop/scripts/prepare-dsh.ts 按固定 URL + integrity 下载。
 on:
   workflow_dispatch:
+  # workflow_dispatch 只接受默认分支上的工作流；开发分支上用 push 触发，改动本文件即可重建。
+  push:
+    paths:
+      - .github/workflows/sharp-electron-arm64.yml
 
 permissions:
   contents: write
