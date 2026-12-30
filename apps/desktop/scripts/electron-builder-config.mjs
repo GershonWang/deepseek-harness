@@ -179,6 +179,10 @@ export function createElectronBuilderConfig(
       'package.json',
       '!node_modules/**/*.{js,cjs,mjs,ts,cts,mts,css}.map',
       '!node_modules/**/*.tsbuildinfo',
+      // Linux 包里的 node-pty 由 pnpm 从开发机（宿主架构）安装，build/Release 可能是宿主架构
+      // 编译产物，且运行时优先加载它。排除后统一使用随包的 prebuilds/<os>-<arch>/（x64 与
+      // arm64 都在包里），交叉构建 x86_64 主机产出 arm64 包时不会混入 x64 二进制。
+      ...(packagesLinux ? ['!node_modules/node-pty/build/**'] : []),
       { from: buildPaths.dsh, to: 'dsh', filter: ['**/*'] },
       // electron-builder excludes a source directory's root node_modules.
       { from: join(buildPaths.dsh, 'node_modules'), to: 'dsh/node_modules', filter: ['**/*'] },

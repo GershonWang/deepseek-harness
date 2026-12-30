@@ -172,6 +172,16 @@ async function main(): Promise<void> {
           integrity: 'sha512-a8G1T2Cs+SND8Be61gJspHNoUXXVQujbfnHr1+a6IxsPgDNSId58LjiL+HMPg0pCxyMY7aC8U/INRWRp7G7RXQ==',
         }, join(DSH_OUTPUT_ROOT, 'node_modules', 'sharp'), BUILD_PATHS.downloads)
       }
+      if (targetName === 'linux-arm64') {
+        // 上游 @janhapke/sharp-electron 只有 linux-x64；arm64 补丁版由
+        // .github/workflows/sharp-electron-arm64.yml 在 ubuntu-24.04-arm 上从固定版本
+        // 源码构建并发布到本仓库 release，按固定 URL 与 integrity 下载。
+        await downloadRuntimeNpmPackage({
+          name: '@janhapke/sharp-electron', version: '0.35.4-electron.1',
+          url: 'https://github.com/GershonWang/deepseek-harness/releases/download/sharp-electron-arm64-v0.35.4-electron.1/sharp-electron-arm64-0.35.4-electron.1.tgz',
+          integrity: 'sha512-zq3hBpmhTxp9M8ObMEzG8IfP7b+ecb1/dGrfrxavrDv5KPt9zfiu5O1Vblggm0jjJJC1phBtAxsOQg+XdBBCAQ==',
+        }, join(DSH_OUTPUT_ROOT, 'node_modules', 'sharp'), BUILD_PATHS.downloads)
+      }
     })
     writeFileSync(join(DSH_OUTPUT_ROOT, 'package.json'), `${JSON.stringify({
       name: '@deepseek-ai/dsh-desktop-runtime', private: true, version: release.version, type: 'module',
