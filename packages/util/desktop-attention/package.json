@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-desktop-attention",
   "description": "Advisory Host-to-Desktop attention notices over the inherited Node IPC channel",
-  "version": "0.4.0-rc.1",
+  "version": "0.4.0-rc.2",
   "publishConfig": {
     "access": "public"
   },
