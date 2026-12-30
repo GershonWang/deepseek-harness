@@ -1,0 +1,14 @@
+# arm64 玲珑包随包工具链的 deb 清单。
+# x86_64 构建走 linglong.yaml 的 buildext.apt.depends（含 Chromium 库与基础层已带包）；
+# arm64 构建容器仍是 x86_64，不能依赖该机制（会装入 x86_64 包），由 linglong-build.sh
+# 按 :arm64 下载下列包并解包到 $PREFIX；verify-merged-deps.sh 按同一清单逐项断言。
+git
+git-lfs
+wget
+jq
+libjq1
+libonig5
+xxd
+zip
+xdg-utils
+wl-clipboard

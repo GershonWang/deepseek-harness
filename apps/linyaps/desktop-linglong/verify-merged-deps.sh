@@ -1,10 +1,12 @@
 #!/bin/sh
-# 校验 buildext.apt.depends 声明的依赖是否真的进了玲珑合并产物树。
+# 校验随包依赖是否真的进了玲珑合并产物树，并确认产物里的 ELF 全部是目标架构。
 #
-# 为什么需要它：ll-builder 在 build: 阶段看不到 depends——生成命令只装 build_depends，
-# depends 是在 build 段之后（preCommit 的合并阶段）才安装并合进 $PREFIX。于是「依赖
-# 是否真的进了包」只有在这里、在合并产物树上才能回答。构建日志那边的
-# verify-builder-log.sh 只看拷贝告警，看不到合并阶段的落点。
+# 为什么需要它：x86_64 的依赖由 buildext.apt.depends 在 build 段之后（preCommit 的
+# 合并阶段）才安装并合进 $PREFIX，日志看不到落点；arm64 的依赖由 linglong-build.sh
+# 在 build 段按 :arm64 下载并解包（容器是 x86_64，depends 会装错架构）。两条路径都
+# 只能在这棵合并产物树上回答「依赖是否真的进了包、架构是否正确」。
+#
+# 用法: verify-merged-deps.sh <merged-prefix> [x86_64|arm64]（缺省 x86_64）
 #
 # 依赖清单只有 buildext.apt 一处来源，这里一律用 path: 直接断言产物内实体存在，
 # 理由写在规则表每一行的注释里。
@@ -21,8 +23,15 @@
 # 用法: verify-merged-deps.sh <merged-prefix>   e.g. linglong/output/binary/files
 set -eu
 
-PREFIX=${1:?usage: verify-merged-deps.sh <merged-prefix>}
+PREFIX=${1:?usage: verify-merged-deps.sh <merged-prefix> [x86_64|arm64]}
+ARCH=${2:-x86_64}
+case "$ARCH" in
+  x86_64) LIBDIR=x86_64-linux-gnu ;;
+  arm64) LIBDIR=aarch64-linux-gnu ;;
+  *) echo "verify-merged-deps: 不支持的架构 $ARCH" >&2; exit 2 ;;
+esac
 YAML=$(dirname "$0")/linglong.yaml
+ARM64_PACKAGES=$(dirname "$0")/arm64-tool-packages.txt
 DEPS=$(mktemp)
 RULES=$(mktemp)
 trap 'rm -f "$DEPS" "$RULES"' EXIT
@@ -55,6 +64,9 @@ xxd|path:bin/xxd
 zip|path:bin/zip
 xdg-utils|path:bin/xdg-open
 wl-clipboard|path:bin/wl-paste
+# jq 的共享库（apt 传递依赖，x86_64 与 arm64 都在 lib/<triplet> 下）。
+libjq1|path:lib/@LIBDIR@/libjq.so.1
+libonig5|path:lib/@LIBDIR@/libonig.so.5
 # 基础层已带 python3 / curl / unzip。
 python3|base:基础层已提供
 curl|base:基础层已提供
@@ -64,17 +76,27 @@ ca-certificates|base:基础层已提供 /etc/ssl/certs/ca-certificates.crt
 EOF
 
 # 依赖清单：buildext.apt 的 build_depends 与 depends 两段一并读（去重、剥注释）。
-awk '
-  /^[a-zA-Z0-9_-]+:/ { in_bx = ($1 == "buildext:") ? 1 : 0; in_apt = 0; next }
-  in_bx && /^  apt:/ { in_apt = 1; next }
-  in_bx && in_apt && /^      - / {
-    sub(/^      - /, ""); sub(/[[:space:]]*#.*$/, "");
-    if ($0 != "" && !seen[$0]++) print
-  }
-' "$YAML" > "$DEPS"
+if [ "$ARCH" = x86_64 ]; then
+  awk '
+    /^[a-zA-Z0-9_-]+:/ { in_bx = ($1 == "buildext:") ? 1 : 0; in_apt = 0; next }
+    in_bx && /^  apt:/ { in_apt = 1; next }
+    in_bx && in_apt && /^      - / {
+      sub(/^      - /, ""); sub(/[[:space:]]*#.*$/, "");
+      if ($0 != "" && !seen[$0]++) print
+    }
+  ' "$YAML" > "$DEPS"
+  DEPS_SOURCE=$YAML
+else
+  if [ ! -f "$ARM64_PACKAGES" ]; then
+    echo "verify-merged-deps: 找不到 arm64 工具清单 $ARM64_PACKAGES" >&2
+    exit 1
+  fi
+  grep -v '^[[:space:]]*#' "$ARM64_PACKAGES" | grep -v '^[[:space:]]*$' | sed 's/[[:space:]]*$//' > "$DEPS"
+  DEPS_SOURCE=$ARM64_PACKAGES
+fi
 
 if [ ! -s "$DEPS" ]; then
-  echo "verify-merged-deps: 未能从 $YAML 解析出 buildext.apt 依赖（段结构变了？）" >&2
+  echo "verify-merged-deps: 未能从 $DEPS_SOURCE 解析出依赖（清单结构变了？）" >&2
   exit 1
 fi
 
@@ -94,13 +116,56 @@ if [ -n "$residue" ]; then
   fail=1
 fi
 
+# --- 1b. ELF 架构一致性：产物里的可执行文件必须全部是目标架构 ---
+if python3 - "$PREFIX" "$ARCH" <<'PYELF'
+import os
+import sys
+
+root, arch = sys.argv[1], sys.argv[2]
+expected = {'x86_64': 62, 'arm64': 183}[arch]
+# node-pty 等包会把所有平台的预编译二进制放在 prebuilds/<os>-<arch>/ 下，运行时只加载
+# 目标平台目录；其它平台目录里的 ELF 不属于「宿主架构混入」，这里跳过。
+platform_arch = {'x86_64': 'linux-x64', 'arm64': 'linux-arm64'}[arch]
+bad = []
+for dirpath, _dirnames, filenames in os.walk(root):
+    for name in filenames:
+        path = os.path.join(dirpath, name)
+        parts = os.path.relpath(path, root).split(os.sep)
+        if 'prebuilds' in parts:
+            index = parts.index('prebuilds')
+            if index + 1 < len(parts) and parts[index + 1] != platform_arch:
+                continue
+        try:
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            with open(path, 'rb') as handle:
+                head = handle.read(20)
+        except OSError:
+            continue
+        if len(head) < 20 or head[:4] != b'\x7fELF' or head[4] != 2 or head[5] != 1:
+            continue
+        machine = int.from_bytes(head[18:20], 'little')
+        if machine != expected:
+            bad.append((os.path.relpath(path, root), machine))
+if bad:
+    print(f'FAIL 产物树中有 {len(bad)} 个 ELF 与目标架构 {arch} 不一致（宿主架构二进制混入？）：', file=sys.stderr)
+    for rel, machine in bad[:5]:
+        print(f'     {rel} (e_machine={machine})', file=sys.stderr)
+    sys.exit(1)
+PYELF
+then
+  echo "OK   ELF 架构全部为 $ARCH"
+else
+  fail=1
+fi
+
 # --- 2. 库搜索路径上的断链符号链接 ---
 # depends 合并会原样保留符号链接，而 Debian 的 alternatives 顶层链接指向
 # /etc/alternatives 这个绝对路径，该目录由基础层提供、不进 $PREFIX，链接即断。
 # 后果不是链接报错，而是依赖它的动态库加载失败、使用方被整块跳过。
-# 检查范围有意限定在 lib/x86_64-linux-gnu：只有这里的断链会被动态链接器遇到，
+# 检查范围有意限定在 lib/<triplet>：只有这里的断链会被动态链接器遇到，
 # 全树扫描必然误报「按设计就断」的链接（aspell 词典指向宿主挂载点等）。
-dangling=$(find "$PREFIX/lib/x86_64-linux-gnu" -maxdepth 1 -type l ! -exec test -e {} \; -print 2>/dev/null | head -5 || true)
+dangling=$(find "$PREFIX/lib/$LIBDIR" -maxdepth 1 -type l ! -exec test -e {} \; -print 2>/dev/null | head -5 || true)
 if [ -n "$dangling" ]; then
   echo "FAIL 库搜索路径上存在断链符号链接（dynamic linker 会静默跳过其依赖方）：" >&2
   printf '%s\n' "$dangling" | sed 's/^/       /' >&2
@@ -156,7 +221,7 @@ while IFS= read -r pkg; do
     continue
   fi
   kind=${rule%%:*}
-  arg=${rule#*:}
+  arg=$(printf '%s' "${rule#*:}" | sed "s/@LIBDIR@/$LIBDIR/g")
   case "$kind" in
     path)
       if [ -f "$PREFIX/$arg" ]; then
@@ -185,9 +250,9 @@ while IFS= read -r pkg; do
 done < "$DEPS"
 
 if [ "$fail" -ne 0 ]; then
-  echo "verify-merged-deps: buildext.apt 依赖未按声明交付到产物树。" >&2
+  echo "verify-merged-deps: 依赖未按声明交付到产物树。" >&2
   exit 1
 fi
 
-echo "verify-merged-deps: buildext.apt 依赖在产物树中均有落点"
+echo "verify-merged-deps: 依赖在产物树中均有落点"
 exit 0

@@ -36,6 +36,7 @@ mkcase() {
   mkdir -p "$dir"
   cp "$SCRIPT" "$dir/"
   cp "$REAL_YAML" "$dir/"
+  cp "$ROOT/apps/linyaps/desktop-linglong/arm64-tool-packages.txt" "$dir/"
   printf '%s\n' "$dir"
 }
 
@@ -188,6 +189,66 @@ if sh "$dir/verify-merged-deps.sh" "$prefix" > "$dir/out" 2>&1; then
   bad "at-spi 启动器未修补时应失败"
 else
   expect_fail "at-spi 启动器未修补时点名" "$dir/out" "未按预期改写配置路径"
+fi
+
+# --- 8. arm64：工具清单来自 arm64-tool-packages.txt，库路径在 lib/aarch64-linux-gnu ---
+dir=$(mkcase arm64)
+prefix="$dir/prefix"
+for path in bin/git bin/git-lfs bin/wget bin/jq bin/xxd bin/zip bin/xdg-open bin/wl-paste; do
+  entity "$prefix" "$path"
+done
+entity "$prefix" "lib/aarch64-linux-gnu/libjq.so.1"
+entity "$prefix" "lib/aarch64-linux-gnu/libonig.so.5"
+seed_atspi "$prefix"
+if sh "$dir/verify-merged-deps.sh" "$prefix" arm64 > "$dir/out" 2>&1; then
+  ok "arm64 依赖齐备时通过"
+else
+  bad "arm64 依赖齐备时应通过"
+  sed 's/^/       /' "$dir/out" >&2
+fi
+
+# --- 9. arm64：产物里混入 x86_64 ELF 时失败 ---
+dir=$(mkcase arm64-mixed)
+prefix="$dir/prefix"
+for path in bin/git bin/git-lfs bin/wget bin/jq bin/xxd bin/zip bin/xdg-open bin/wl-paste; do
+  entity "$prefix" "$path"
+done
+entity "$prefix" "lib/aarch64-linux-gnu/libjq.so.1"
+entity "$prefix" "lib/aarch64-linux-gnu/libonig.so.5"
+seed_atspi "$prefix"
+# 最小 ELF64 头：magic + 64-bit little-endian + e_machine=62 (x86_64)
+python3 - "$prefix/bin/git" <<'PYMIX'
+import sys
+# e_ident 16 bytes: ELF magic, class=2, data=1, rest 0; then e_type=2, e_machine=62
+head = b'\x7fELF' + bytes([2, 1, 1]) + bytes(9) + (2).to_bytes(2, 'little') + (62).to_bytes(2, 'little')
+open(sys.argv[1], 'wb').write(head + bytes(50))
+PYMIX
+if sh "$dir/verify-merged-deps.sh" "$prefix" arm64 > "$dir/out" 2>&1; then
+  bad "arm64 产物混入 x86_64 ELF 时应失败"
+else
+  expect_fail "arm64 产物混入 x86_64 ELF 被点名" "$dir/out" "ELF 与目标架构 arm64 不一致" "bin/git"
+fi
+
+# --- 10. arm64：非目标平台的 prebuilds 目录不参与 ELF 架构判定 ---
+dir=$(mkcase arm64-prebuilds)
+prefix="$dir/prefix"
+for path in bin/git bin/git-lfs bin/wget bin/jq bin/xxd bin/zip bin/xdg-open bin/wl-paste; do
+  entity "$prefix" "$path"
+done
+entity "$prefix" "lib/aarch64-linux-gnu/libjq.so.1"
+entity "$prefix" "lib/aarch64-linux-gnu/libonig.so.5"
+seed_atspi "$prefix"
+entity "$prefix" "electron/resources/app.asar.unpacked/node_modules/node-pty/prebuilds/linux-x64/pty.node"
+python3 - "$prefix/electron/resources/app.asar.unpacked/node_modules/node-pty/prebuilds/linux-x64/pty.node" <<'PYMIX2'
+import sys
+head = b'\x7fELF' + bytes([2, 1, 1]) + bytes(9) + (2).to_bytes(2, 'little') + (62).to_bytes(2, 'little')
+open(sys.argv[1], 'wb').write(head + bytes(50))
+PYMIX2
+if sh "$dir/verify-merged-deps.sh" "$prefix" arm64 > "$dir/out" 2>&1; then
+  ok "arm64 产物里的其它平台 prebuilds 目录不判失败"
+else
+  bad "arm64 产物里的其它平台 prebuilds 目录不应判失败"
+  sed 's/^/       /' "$dir/out" >&2
 fi
 
 echo

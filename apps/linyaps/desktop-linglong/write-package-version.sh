@@ -8,13 +8,22 @@
 # 手动流程（prepare-offline.sh 后直接 ll-builder build）与一键流程
 # （build-linglong.sh --no-prepare 复用旧 stage）都会调用本脚本，缺了这一步「关于」
 # 窗口会回退显示上游的桌面客户端版本，而不是玲珑包版本。
+#
+# 用法: write-package-version.sh [x86_64|arm64]（缺省 x86_64）
 set -eu
 
 LL_DIR=$(cd "$(dirname "$0")" && pwd)
 cd "$LL_DIR/../../.." # 仓库根
 
+LL_ARCH=${1:-x86_64}
+case "$LL_ARCH" in
+  x86_64|arm64) ;;
+  *) echo "用法: write-package-version.sh [x86_64|arm64]" >&2; exit 2 ;;
+esac
+
+# 版本以单源 linglong.yaml 为准（arm64 manifest 由它生成，两者版本一致）。
 YAML=apps/linyaps/desktop-linglong/linglong.yaml
-STAGE=apps/linyaps/desktop-linglong/stage
+STAGE=apps/linyaps/desktop-linglong/stage-$LL_ARCH
 
 VERSION=$(grep -oP '^\s+version: \K[0-9][0-9A-Za-z.+_-]*' "$YAML" | head -1)
 if [ -z "$VERSION" ]; then

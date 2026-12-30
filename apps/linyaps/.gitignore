@@ -1,5 +1,6 @@
 # 玲珑包构建产物与 staging 树：由 prepare-offline 生成，每次构建重写，不属于源码。
 desktop-linglong/stage/
+desktop-linglong/linglong.arm64.yaml
 desktop-linglong/stage-*/
 # ll-builder 的构建工作区（entry.sh、overlay、output、cache）：由 build 段生成，
 # 在清单所在目录直接运行 ll-builder 时会落在同级 linglong/ 下。
