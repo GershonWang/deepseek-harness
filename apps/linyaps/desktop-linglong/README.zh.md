@@ -64,4 +64,4 @@ Chromium 的输入法与剪贴板由 Electron 自己处理，因此薄壳版随�
 - 本包没有代码签名、公证与应用内更新，因为玲珑容器禁止提权。Electron 沙箱因此用 `--no-sandbox` 关闭。也因为没有 `app-update.yml` 进入安装树，应用不再显示检查更新命令、托盘入口、更新渠道行与左下角状态，也不再轮询更新源：这些控件只在带更新源的构建里出现。
 - Office 转换使用锁定的 `libreoffice-kit` 原生 `linux-<arch>-glibc` 引擎（x86_64 与 arm64 各一份），随包解包约 241 MiB，是 dsh 树体积的主要来源。
 - x86_64 打包时用社区补丁版 `@janhapke/sharp-electron`（仅 linux-x64）替换官方 sharp，避免 Electron 下两份 glib 冲突导致的解码崩溃；arm64 由 `.github/workflows/sharp-electron-arm64.yml` 在 `ubuntu-24.04-arm` 上从固定版本源码构建并发布为 release 资产，`prepare-dsh.ts` 按固定 URL 与 integrity 下载替换。
-- 运行期库由基础层提供：[`linglong.yaml`](linglong.yaml) 的 `depends` 只保证构建期可解析。x86_64 包在本机构建与导出；arm64 包由 x86_64 主机交叉构建，其运行验证需要在 arm64 的 Deepin 25 上完成（本机无法执行 arm64 二进制，未做运行验证）。
+- 运行期库由基础层提供：[`linglong.yaml`](linglong.yaml) 的 `depends` 只保证构建期可解析。x86_64 包在本机构建与导出；arm64 包由 x86_64 主机交叉构建，并已在 arm64 真机上安装、启动验证通过。
