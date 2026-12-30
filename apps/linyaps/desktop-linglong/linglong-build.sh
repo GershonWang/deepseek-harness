@@ -43,7 +43,10 @@ if [ "$ARCH" = arm64 ]; then
   TOOL_PKGS=""
   while IFS= read -r pkg || [ -n "$pkg" ]; do
     case "$pkg" in ''|'#'*) continue ;; esac
-    TOOL_PKGS="$TOOL_PKGS $pkg:arm64"
+    case "$pkg" in
+      *@all) TOOL_PKGS="$TOOL_PKGS ${pkg%@all}" ;;
+      *) TOOL_PKGS="$TOOL_PKGS $pkg:arm64" ;;
+    esac
   done < /project/apps/linyaps/desktop-linglong/arm64-tool-packages.txt
   if [ -z "$TOOL_PKGS" ]; then
     echo "arm64-tool-packages.txt 为空，无法安装随包工具链" >&2

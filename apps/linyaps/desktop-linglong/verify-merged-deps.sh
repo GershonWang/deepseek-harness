@@ -91,7 +91,7 @@ else
     echo "verify-merged-deps: 找不到 arm64 工具清单 $ARM64_PACKAGES" >&2
     exit 1
   fi
-  grep -v '^[[:space:]]*#' "$ARM64_PACKAGES" | grep -v '^[[:space:]]*$' | sed 's/[[:space:]]*$//' > "$DEPS"
+  grep -v '^[[:space:]]*#' "$ARM64_PACKAGES" | grep -v '^[[:space:]]*$' | sed -e 's/[[:space:]]*$//' -e 's/@all$//' > "$DEPS"
   DEPS_SOURCE=$ARM64_PACKAGES
 fi
 
