@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write apps/linyaps/desktop-linglong/README.md
 /deepseek-harness-official-desktop-client-as-a-linglong-bundle:
-  en: 503f2221d592e1b1
-  zh: 8deb431262ea37d0
+  en: d584567400301399
+  zh: 97048d7012867327
 /deepseek-harness-official-desktop-client-as-a-linglong-bundle/what-this-module-produces:
-  en: c33baff395024aaf
-  zh: 5e8176a48c9352e8
+  en: 2dcc7da09866ab69
+  zh: 043fbb3e8ad27000
 /deepseek-harness-official-desktop-client-as-a-linglong-bundle/why-the-upstream-packaging-entry-is-not-reused:
   en: d8222a1f1b52bb3c
   zh: c2b80ef03a6efedc
 /deepseek-harness-official-desktop-client-as-a-linglong-bundle/building:
-  en: d74f2e9d849c444e
-  zh: 7a62f9243507695b
+  en: 371552b7675b2bb0
+  zh: 4f3f56b99a75a4fa
 /deepseek-harness-official-desktop-client-as-a-linglong-bundle/building/bundled-toolchain:
-  en: 7a5763c2074748c8
-  zh: e2c92d7ccd11f5e0
+  en: 883228f6164fdce2
+  zh: 1f943e914dd80fd9
 /deepseek-harness-official-desktop-client-as-a-linglong-bundle/upstream-changes-this-module-depends-on:
-  en: 51f48303f2437f16
-  zh: 4fbbda5475bf09eb
+  en: 30146ac83af00b1c
+  zh: 2b7a3c267734d9f6
 /deepseek-harness-official-desktop-client-as-a-linglong-bundle/known-limits:
-  en: 78cbb880cb0cbdc7
-  zh: e427f9c89cce1d0a
+  en: 4a628e805a1223b2
+  zh: 3c92f951a6d1bfae
