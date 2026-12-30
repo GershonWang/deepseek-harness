@@ -1,0 +1,84 @@
+name: Build sharp-electron linux-arm64
+
+# 为 arm64 玲珑包构建 Electron 下不会与系统 glib 冲突的 sharp 补丁版。
+# 上游 @janhapke/sharp-electron 只有 linux-x64 构建，其构建脚本把平台写死为 linux-x64；
+# 这里在 arm64 运行器上克隆固定版本并改成 linux-arm64 构建，产物上传为本仓库的发布资产，
+# 由 apps/desktop/scripts/prepare-dsh.ts 按固定 URL + integrity 下载。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '22'
+      - name: Install Electron runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libatk-bridge2.0-0 libgtk-3-0 libgbm1 libasound2t64 \
+            libxkbcommon0 libcups2 libxcomposite1 libxdamage1 libxrandr2 \
+            libpango-1.0-0 libcairo2 libxshmfence1
+      - name: Build patched sharp-electron for linux-arm64
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/sharp-electron"
+          git clone --depth 1 --branch v0.35.4-electron.1 \
+            --recurse-submodules --shallow-submodules \
+            https://github.com/janhapke/sharp-electron.git "$WORK"
+          python3 - "$WORK" <<'PY'
+          import pathlib
+          import sys
+
+          root = pathlib.Path(sys.argv[1])
+
+          # 上游的补丁（符号可见性、glib 包装）与架构无关，只需把平台名从 linux-x64 改成 linux-arm64。
+          for name in ('build-libvips.sh', 'build-sharp.sh', 'package-local.sh', 'run-gates.sh', 'sharp-build.Dockerfile'):
+              path = root / 'scripts' / name
+              text = path.read_text()
+              text = text.replace('linux-x64', 'linux-arm64')
+              if name == 'build-libvips.sh':
+                  # sharp-libvips 的 flavour 名是 linux-arm64v8（平台目录/归档名），sharp 平台名才是 linux-arm64。
+                  text = text.replace('./build.sh linux-arm64', './build.sh linux-arm64v8')
+                  text = text.replace('sharp-libvips-linux-arm64.tar.gz', 'sharp-libvips-linux-arm64v8.tar.gz')
+              path.write_text(text)
+
+          index = root / 'package' / 'index.js'
+          text = index.read_text()
+          text = text.replace("process.arch === 'x64'", "process.arch === 'arm64'")
+          text = text.replace('linux-x64', 'linux-arm64')
+          index.write_text(text)
+
+          manifest = root / 'package' / 'package.json'
+          text = manifest.read_text()
+          text = text.replace('"linux-x64"', '"linux-arm64"')
+          manifest.write_text(text)
+          PY
+          cd "$WORK"
+          npm install
+          npm run build
+          mkdir -p "$RUNNER_TEMP/out"
+          (cd package && npm pack --pack-destination "$RUNNER_TEMP/out")
+          cp "$RUNNER_TEMP/out/"*.tgz "$RUNNER_TEMP/sharp-electron-arm64-0.35.4-electron.1.tgz"
+          echo "ASSET=$RUNNER_TEMP/sharp-electron-arm64-0.35.4-electron.1.tgz" >> "$GITHUB_ENV"
+          echo "INTEGRITY=sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/sharp-electron-arm64-0.35.4-electron.1.tgz" | base64 -w0)" >> "$GITHUB_ENV"
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=sharp-electron-arm64-v0.35.4-electron.1
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "sharp-electron linux-arm64 v0.35.4-electron.1" \
+              --notes "Patched @janhapke/sharp-electron linux-arm64 build for the DeepSeek Harness Linglong arm64 bundle."
+          fi
+          gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+          echo "URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/sharp-electron-arm64-0.35.4-electron.1.tgz"
+          echo "INTEGRITY=$INTEGRITY"
