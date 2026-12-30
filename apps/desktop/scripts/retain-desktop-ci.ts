@@ -28,7 +28,7 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
  */
 function retainedBuildTarget(env: NodeJS.ProcessEnv): DesktopAutoUpdateTarget {
   const target = resolveDesktopBuildTarget(env)
-  if (target.startsWith('linux-')) throw new Error(`desktop retention: unsupported target ${target}`)
+  if (target === 'linux-x64' || target === 'linux-arm64') throw new Error(`desktop retention: unsupported target ${target}`)
   return target
 }
 
@@ -58,7 +58,7 @@ export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(
   const target = retainedBuildTarget(env)
   const runnerLabel = resolveDesktopRetentionRunner(env)
   const windows = target.startsWith('win-')
-  const linux = target.startsWith('linux-')
+  const linux = target === 'linux-x64'
   const { platform } = desktopTargetPlatform(target)
   const settings = loadDesktopPackageEnvironment(platform, env, appRoot, { unsigned: true })
   const preset = settings.DSH_PACKAGING_PRESET

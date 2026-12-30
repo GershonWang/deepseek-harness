@@ -46,7 +46,7 @@ export async function desktopPublicationSummary(
   const feeds: string[] = []
   const percentageRows: string[] = []
   const signingResult = target.startsWith('win-') ? 'EXE 签名校验通过' : 'DMG 校验通过<br>ZIP 内应用校验通过'
-  const installerExtension = { 'mac-arm64': '.dmg', 'mac-x64': '.dmg', 'win-x64': '.exe', 'win-arm64': '.exe', 'linux-x64': '.AppImage', 'linux-arm64': '.AppImage' }[target]
+  const installerExtension = { 'mac-arm64': '.dmg', 'mac-x64': '.dmg', 'win-x64': '.exe', 'win-arm64': '.exe', 'linux-x64': '.AppImage' }[target]
   for (const { channel, plan } of plans) {
     const origin = new URL(plan.publicUrl).origin
     const url = (key: string) => `${origin}/${key.split('/').map(encodeURIComponent).join('/')}`
@@ -84,7 +84,7 @@ export async function desktopPublicationSummary(
       row('升级 YAML', `${feeds.join('<br>')}<br>本次发布将更新此文件；审批前可能不存在或仍指向旧版本。`),
     ] : []),
     row('打包来源', `${link(runUrl, `查看打包运行 #${source.runId} · 第 ${source.attempt} 次尝试`)}<br>源码：${code(`${source.sourceRef} @ ${source.commit}`)}<br>打包机器：${code(source.runnerName)}`),
-    target.startsWith('linux-') ? row('AppImage 完整性', '大小与 SHA-512 校验通过') : row('签名与公证', signingResult),
+    target === 'linux-x64' ? row('AppImage 完整性', '大小与 SHA-512 校验通过') : row('签名与公证', signingResult),
     ...(uploadWebsite && environmentName === 'production' ? [row('官网固定安装包',
       `${link(desktopWebsiteInstallerUrl(target))}<br>替换为版本 ${code(version)}；已有安装包会被替换，无防降级保护；官网上传与刷新在后续 job 中执行，可能需另行审批。`)] : []),
     '', automatic ? '### 自动发布步骤' : '### 批准后将执行', '',

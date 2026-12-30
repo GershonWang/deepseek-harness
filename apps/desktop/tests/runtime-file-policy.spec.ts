@@ -8,9 +8,18 @@ import { runtimeFixture } from './runtime-fixture.ts'
 
 const windows = { platform: 'win32' as const, arch: 'x64' }
 
-it.each(['sharp', '@img/sharp-linux-x64', 'plugin/node_modules/@img/sharp-libvips-linux-x64'])('replaces %s only in the Linux x64 payload', (path) => {
+it.each(['sharp', '@img/sharp-linux-x64', 'plugin/node_modules/@img/sharp-libvips-linux-x64'])('replaces %s in the Linux x64 payload', (path) => {
   expect(desktopRuntimeFileExclusion(path, { platform: 'linux', arch: 'x64' }, 'linux-x64-glibc')).toBeDefined()
   expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBeUndefined()
+})
+
+it('replaces the sharp entry for Linux arm64 too', () => {
+  for (const path of ['sharp', '@img/sharp-linux-arm64', 'plugin/node_modules/@img/sharp-libvips-linux-arm64']) {
+    expect(desktopRuntimeFileExclusion(path, { platform: 'linux', arch: 'arm64' }, 'linux-arm64-glibc')).toBeDefined()
+    expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBeUndefined()
+  }
+  expect(desktopRuntimeFileExclusion('@img/sharp-linux-x64', { platform: 'linux', arch: 'arm64' }, 'linux-arm64-glibc')).toBeUndefined()
+  expect(desktopRuntimeFileExclusion('@img/sharp-linux-arm64', { platform: 'linux', arch: 'x64' }, 'linux-x64-glibc')).toBeUndefined()
 })
 
 it('excludes the ARM64 Koffi import library but keeps its binding', () => {

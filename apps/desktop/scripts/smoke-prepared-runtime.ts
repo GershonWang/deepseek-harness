@@ -28,8 +28,9 @@ export async function smokePreparedRuntime(
   try {
     const archive = runtimeArchivePath(root)
     if (archive !== undefined) await verifyRuntimeArchive(archive, descriptor)
-    if (process.platform === 'win32' && descriptor.platform === 'win32' && descriptor.arch !== process.arch) {
-      console.log('desktop runtime: Windows execution deferred to the ' + descriptor.arch + ' host')
+    if (descriptor.platform !== process.platform || descriptor.arch !== process.arch) {
+      // 跨架构产物在本机无法执行（例如 x86_64 上暂存 arm64）；与主运行时冒烟一致，交由目标主机验证。
+      console.log(`desktop runtime: execution deferred to the ${descriptor.platform}/${descriptor.arch} host`)
       return
     }
     const { stdout } = await promisify(execFile)(node, [
