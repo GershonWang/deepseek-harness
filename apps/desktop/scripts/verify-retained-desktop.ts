@@ -18,9 +18,10 @@ export async function verifyRetainedDesktopSignatures(
   directory: string, manifest: DesktopRetainedManifest, config: DesktopPublishConfig,
 ): Promise<void> {
   const { source } = manifest
-  if (source.target === 'linux-x64') {
-    if (process.platform !== 'linux' || process.arch !== 'x64' || source.qualification !== 'appimage') {
-      throw new Error('desktop publish: AppImage requires Linux x64')
+  if (source.target.startsWith('linux-')) {
+    const arch = source.target === 'linux-arm64' ? 'arm64' : 'x64'
+    if (process.platform !== 'linux' || process.arch !== arch || source.qualification !== 'appimage') {
+      throw new Error(`desktop publish: AppImage requires Linux ${arch}`)
     }
     return
   }

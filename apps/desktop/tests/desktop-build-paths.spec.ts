@@ -94,6 +94,12 @@ describe('desktop build paths', () => {
     expect(unpackedDesktopPaths(paths.unsignedArtifacts, 'linux-x64')).toEqual({
       executable: join(unpacked, 'deepseek-harness'), resources: join(unpacked, 'resources'),
     })
+    const armPaths = desktopTargetBuildPaths('linux-arm64')
+    expect(preparedElectronExecutable(armPaths.electron, 'linux')).toBe(join(armPaths.electron, 'electron'))
+    const unpackedArm = join(armPaths.unsignedArtifacts, 'linux-arm64-unpacked')
+    expect(unpackedDesktopPaths(armPaths.unsignedArtifacts, 'linux-arm64')).toEqual({
+      executable: join(unpackedArm, 'deepseek-harness'), resources: join(unpackedArm, 'resources'),
+    })
   })
 
   it('maps every target to the platform and architecture of the payload it prepares', () => {
@@ -101,8 +107,9 @@ describe('desktop build paths', () => {
     expect(desktopTargetPlatform('mac-x64')).toEqual({ platform: 'darwin', arch: 'x64' })
     expect(desktopTargetPlatform('win-x64')).toEqual({ platform: 'win32', arch: 'x64' })
     expect(desktopTargetPlatform('linux-x64')).toEqual({ platform: 'linux', arch: 'x64' })
+    expect(desktopTargetPlatform('linux-arm64')).toEqual({ platform: 'linux', arch: 'arm64' })
     expect(desktopTargetPlatform('win-arm64')).toEqual({ platform: 'win32', arch: 'arm64' })
-    expect(() => desktopTargetPlatform('linux-arm64' as 'mac-x64')).toThrow(/unsupported target/u)
+    expect(() => desktopTargetPlatform('linux-riscv64' as 'mac-x64')).toThrow(/unsupported target/u)
   })
 
   it('resolves environment overrides and rejects unsupported targets', () => {
@@ -112,7 +119,8 @@ describe('desktop build paths', () => {
     }, 'darwin', 'arm64')).toBe('mac-x64')
     expect(resolveDesktopBuildTarget({}, 'win32', 'x64')).toBe('win-x64')
     expect(resolveDesktopBuildTarget({}, 'linux', 'x64')).toBe('linux-x64')
-    expect(() => resolveDesktopBuildTarget({}, 'linux', 'arm64')).toThrow(/unsupported target/u)
-    expect(() => desktopTargetBuildPaths('linux-arm64' as 'mac-x64')).toThrow(/unsupported target/u)
+    expect(resolveDesktopBuildTarget({}, 'linux', 'arm64')).toBe('linux-arm64')
+    expect(resolveDesktopBuildTarget({ DSH_DESKTOP_TARGET_ARCH: 'arm64' }, 'linux', 'x64')).toBe('linux-arm64')
+    expect(() => desktopTargetBuildPaths('linux-riscv64' as 'mac-x64')).toThrow(/unsupported target/u)
   })
 })

@@ -53,7 +53,7 @@ describe('mandatory update policy', () => {
     request.mockResolvedValueOnce(Response.json({ error: { code: 'UNAUTHENTICATED' } }, { status: 401 }))
     expect(await policy.check('launch')).toMatchObject({ error: 'unavailable' })
   })
-  it('identifies native Windows ARM64 clients and keeps Linux ARM64 unsupported', async () => {
+  it('identifies native Windows ARM64 and Linux ARM64 clients', async () => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(clear))
     const config = resolveDesktopPolicyConfig({ ...deployment, authentication: 'anonymous' })!
     const arm = { ...identity, arch: 'arm64' as const }
@@ -61,8 +61,10 @@ describe('mandatory update policy', () => {
     instances.push(policy)
     await policy.check('launch')
     expect(request.mock.calls[0]?.[1]?.headers).toMatchObject({ 'x-client-platform': 'desktop-win', 'x-client-arch': 'arm64' })
-    expect(() => new DesktopMandatoryUpdatePolicy(config, { ...arm, platform: 'linux' }, () => {}, request, () => client))
-      .toThrow(/invalid installed client identity/u)
+    const linux = new DesktopMandatoryUpdatePolicy(config, { ...arm, platform: 'linux' }, () => {}, request, () => client)
+    instances.push(linux)
+    await linux.check('launch')
+    expect(request.mock.calls.at(-1)?.[1]?.headers).toMatchObject({ 'x-client-platform': 'desktop-linux', 'x-client-arch': 'arm64' })
   })
 
   it('sends an anonymous independent request with installed release headers and fixed Nightly', async () => {

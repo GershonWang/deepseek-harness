@@ -1,7 +1,7 @@
 import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
 /** Build targets the packaging scripts prepare; the Linux target ships as a Linglong bundle. */
-export type DesktopBuildTarget = DesktopAutoUpdateTarget | 'linux-x64'
+export type DesktopBuildTarget = DesktopAutoUpdateTarget | 'linux-x64' | 'linux-arm64'
 
 /** Mutable target directories plus shared download and package caches. */
 export interface DesktopTargetBuildPaths {
@@ -48,7 +48,7 @@ export function desktopTargetBuildPaths(target: DesktopBuildTarget, environment?
  * @returns Platform and architecture of the prepared payload.
  */
 export function desktopTargetPlatform<T extends DesktopBuildTarget>(target: T): {
-  readonly platform: T extends 'linux-x64' ? 'linux' : T extends 'win-x64' | 'win-arm64' ? 'win32' : 'darwin'
+  readonly platform: T extends 'linux-x64' | 'linux-arm64' ? 'linux' : T extends 'win-x64' | 'win-arm64' ? 'win32' : 'darwin'
   readonly arch: T extends `${string}-${infer Arch}` ? Arch : never
 }
 
