@@ -2,13 +2,13 @@
 
 English | [中文](README.zh.md)
 
-`apps/linyaps/desktop-linglong` packages the upstream Electron Desktop client ([`apps/desktop`](../../desktop)) as a Linglong bundle for Deepin 25. It is the official-client counterpart of [`apps/linyaps/desktop-launcher`](../desktop-launcher), which packages the Go + Wails thin shell embedding `dsh web`. The two bundles are independent and install side by side under different application ids.
+`apps/linyaps/desktop-linglong` packages the upstream Electron Desktop client ([`apps/desktop`](../../desktop)) as a Linglong bundle for Deepin 25. It keeps the application id `com.deepseek.dsh-desktop` of the former Go + Wails thin shell, so it replaces that bundle as an upgrade: desktop icons, launcher entries, and user data stay in place.
 
 ## What this module produces
 
 One `.uab` that provides two commands: `/opt/apps/com.deepseek.dsh-desktop/files/bin/dsh-desktop` starts the Electron application with `--no-sandbox`, and `/opt/apps/com.deepseek.dsh-desktop/files/bin/dsh` is the CLI the application carries; the tray Terminal and any other container terminal run it directly because `$PREFIX/bin` leads the container PATH.
 
-Electron Desktop is self-contained: it ships its own Electron runtime and its own `resources/app.asar/dsh` tree, so the bundle adds no second Node runtime and no second harness tree. The unpacked Linux x64 application measures about 1.2 GiB: the primary runtime takes 328 MiB, the Electron runtime 276 MiB, the dsh tree 310 MiB (241 MiB of it the native Office engine), and the bundled toolchain 88 MiB. That is the same order as the thin-shell bundle: bundling an Electron application does not shrink the payload.
+Electron Desktop is self-contained: it ships its own Electron runtime and its own `resources/app.asar/dsh` tree, so the bundle adds no second Node runtime and no second harness tree. The unpacked Linux x64 application measures about 1.2 GiB: the primary runtime takes 328 MiB, the Electron runtime 276 MiB, the dsh tree 310 MiB (241 MiB of it the native Office engine), and the bundled toolchain 88 MiB. That is the same order as the former thin-shell bundle: bundling an Electron application does not shrink the payload.
 
 ## Why the upstream packaging entry is not reused
 

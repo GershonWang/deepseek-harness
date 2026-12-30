@@ -144,8 +144,6 @@ export const TRANSLATION_SCOPE_GLOB_EXCLUDES = [
   'apps/web/dist/**',
   'apps/cli/docs/**',
   '.artifacts/**',
-  'apps/linyaps/desktop-launcher/linglong/linglong/**',
-  'apps/linyaps/desktop-launcher/linglong/stage/**',
   'apps/linyaps/desktop-linglong/stage/**',
   'linglong/**',
   'python/sdk-runtime/src/deepseek_harness_runtime/runtime/**',
@@ -154,7 +152,7 @@ export const TRANSLATION_SCOPE_GLOB_EXCLUDES = [
 
 /**
  * Whether a repository-relative path belongs to a dependency or generated tree.
- * The desktop launcher's Linglong build trees qualify: they hold extracted base
+ * The desktop client's Linglong build tree qualifies: it holds extracted base
  * images, staged payloads, and built packages, all gitignored and rewritten by
  * every build.
  */
@@ -165,8 +163,6 @@ function isTranslationSourceExcluded(file: string): boolean {
     || segment.startsWith('.node-next-types-'))
     || file.startsWith('apps/web/dist/')
     || file.startsWith('apps/cli/docs/')
-    || file.startsWith('apps/linyaps/desktop-launcher/linglong/linglong/')
-    || file.startsWith('apps/linyaps/desktop-launcher/linglong/stage/')
     || file.startsWith('apps/linyaps/desktop-linglong/stage/')
     || file.startsWith('linglong/')
     || file.startsWith('python/sdk-runtime/src/deepseek_harness_runtime/runtime/')

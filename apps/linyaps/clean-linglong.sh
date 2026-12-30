@@ -1,36 +1,28 @@
 #!/bin/sh
-# linyaps 四个玲珑版本的聚合清理入口。
+# linyaps 玲珑包的聚合清理入口。
 #
-# 与 build-linglong.sh 同理：清理逻辑住在各版本模块自己的 clean-linglong.sh 里
+# 与 build-linglong.sh 同理：清理逻辑住在模块自己的 clean-linglong.sh 里
 # （含 --deep/--nuclear 分级），本脚本只做版本名到模块路径的映射与转发。
-# 三个模块共用仓库根的 ll-builder 工作区，逐个清理彼此独立，不会互相干扰。
 #
 # 用法: 在仓库根运行
-#   sh apps/linyaps/clean-linglong.sh <版本> [模块脚本参数]
+#   sh apps/linyaps/clean-linglong.sh [版本] [模块脚本参数]
 # 版本:
-#   web | official | dual | tray   单个版本（也接受模块目录名）
-#   all                            依次清理两个版本，遇到第一个失败即停止
+#   official  玲珑官方客户端版（Electron）
+# 也接受模块目录名 desktop-linglong；省略时默认 official。
 # 参数原样透传给模块脚本（如 --deep / --nuclear）。
 set -eu
 cd "$(dirname "$0")/../.." # 仓库根
 
 case "${1:-}" in
-  web | desktop-launcher) MODULE=desktop-launcher ;;
-  official | desktop-linglong) MODULE=desktop-linglong ;;
-  all)
-    # 逐个执行且不吞失败：清理是破坏性动作，静默跳过某个版本会让「清理过了」这句话不成立。
+  official | desktop-linglong)
     shift
-    for module in desktop-launcher desktop-linglong; do
-      echo "==> 清理 $module"
-      sh "apps/linyaps/$module/clean-linglong.sh" "$@"
-    done
-    exit 0
+    ;;
+  "" | --*)
     ;;
   *)
-    echo "用法: sh apps/linyaps/clean-linglong.sh <web|official|all> [模块脚本参数]" >&2
+    echo "用法: sh apps/linyaps/clean-linglong.sh [official] [模块脚本参数]" >&2
     exit 2
     ;;
 esac
-shift
 
-exec sh "apps/linyaps/$MODULE/clean-linglong.sh" "$@"
+exec sh apps/linyaps/desktop-linglong/clean-linglong.sh "$@"

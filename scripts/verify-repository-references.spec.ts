@@ -284,13 +284,4 @@ describe('maintained repository reference policy', () => {
     expect(findRepositoryReferences('.agents/notes/implemented/process/current.md', organizationUrl, new Set()))
       .toEqual([{ file: '.agents/notes/implemented/process/current.md', line: 1, kind: 'organization-url' }])
   })
-
-  it('exempts the fork audit docs and the pinned runtime index, not their neighbours', () => {
-    expect(findRepositoryReferences('apps/linyaps/desktop-launcher/internal/toolchain/remote.go', organizationUrl, new Set()))
-      .toEqual([])
-    expect(findRepositoryReferences('apps/linyaps/desktop-launcher/docs/AUDIT.md', organizationUrl, new Set())).toEqual([])
-    expect(findRepositoryReferences('apps/linyaps/desktop-launcher/docs/nested/NOTE.md', organizationUrl, new Set())).toEqual([])
-    expect(findRepositoryReferences('apps/linyaps/desktop-launcher/internal/toolchain/remote_extra.go', organizationUrl, new Set()))
-      .toEqual([{ file: 'apps/linyaps/desktop-launcher/internal/toolchain/remote_extra.go', line: 1, kind: 'organization-url' }])
-  })
 })

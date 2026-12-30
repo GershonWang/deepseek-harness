@@ -6,9 +6,8 @@
 # 是否真的进了包」只有在这里、在合并产物树上才能回答。构建日志那边的
 # verify-builder-log.sh 只看拷贝告警，看不到合并阶段的落点。
 #
-# 与薄壳版的差异：薄壳版基于 linglong/tools.yaml 的 tools 段做 tool:<name> 认领，
-# 那是它的工具链市场清单；Electron 版没有那份清单，因此这里一律用 path: 直接断言
-# 产物内实体存在，理由写在规则表每一行的注释里。
+# 依赖清单只有 buildext.apt 一处来源，这里一律用 path: 直接断言产物内实体存在，
+# 理由写在规则表每一行的注释里。
 #
 # 校验项（任一不满足即非零退出）：
 #   1. 产物树里不得出现字符设备，也不得残留 *.dpkg-new——「写入未落盘」在产物侧的判据；
@@ -56,10 +55,10 @@ xxd|path:bin/xxd
 zip|path:bin/zip
 xdg-utils|path:bin/xdg-open
 wl-clipboard|path:bin/wl-paste
-# 基础层已带 python3 / curl / unzip（薄壳版的 tools.yaml 同样标 base: true）。
-python3|base:基础层已提供（薄壳版 tools.yaml 标 base: true）
-curl|base:基础层已提供（薄壳版 tools.yaml 标 base: true）
-unzip|base:基础层已提供（薄壳版 tools.yaml 标 base: true）
+# 基础层已带 python3 / curl / unzip。
+python3|base:基础层已提供
+curl|base:基础层已提供
+unzip|base:基础层已提供
 # 证书落在 /etc 而非 $PREFIX；git/https/python 的校验链由基础层提供。
 ca-certificates|base:基础层已提供 /etc/ssl/certs/ca-certificates.crt
 EOF

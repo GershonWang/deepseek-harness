@@ -1,11 +1,6 @@
-# 启动器构建产物与 staging 树：由 prepare-offline / go build / preview 工具生成，
-# 每次构建重写，不属于源码。
-desktop-launcher/dsh-desktop-launcher
-desktop-launcher/.preview/
-desktop-launcher/.preview-cache/
-desktop-launcher/linglong/linglong/
-desktop-launcher/linglong/stage/
+# 玲珑包构建产物与 staging 树：由 prepare-offline 生成，每次构建重写，不属于源码。
 desktop-linglong/stage/
+desktop-linglong/stage-*/
 # ll-builder 的构建工作区（entry.sh、overlay、output、cache）：由 build 段生成，
 # 在清单所在目录直接运行 ll-builder 时会落在同级 linglong/ 下。
 desktop-linglong/linglong/

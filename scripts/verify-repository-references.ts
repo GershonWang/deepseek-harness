@@ -13,19 +13,8 @@ const organizationUrl = new RegExp(`\\bgithub\\.com/${organization}(?![a-z0-9-])
 const kitRepositoryUrl = new RegExp(`\\bgithub\\.com/${organization}/libreoffice-kit(?:\\.git)?(?=/|[^a-zA-Z0-9_.-]|$)`, 'g')
 // Decimal-only tokens collide with sizes, counts, and version components; see docs/AGENTS.md#repository-references.
 const commitCandidate = /(?<![a-z0-9])(?=[\da-f]{0,39}[a-f])[\da-f]{7,40}(?![a-z0-9])/gi
-const excludedPrefixes = [
-  'vendor/', '.agents/notes/archived/',
-  // 桌面启动器的取证文档以「分支 + 基点提交 + tree 哈希」记录审计基准，抹掉哈希
-  // 等于抹掉追溯能力；整个目录都是 fork 自有材料，不参与上游引用口径。
-  'apps/linyaps/desktop-launcher/docs/',
-]
-/**
- * `remote.go` 的 `defaultIndexURL` 有意钉在不可变提交上（见该常量上方的威胁模型），
- * 属于运行时的功能依赖而非文档引用：仓库标签可被强推移动，改成标签会让"索引内容由
- * 客户端自身的发布过程锚定"这一性质退化，因此保留提交哈希。
- * 这是本 fork 的本地豁免，不改变上游文件的检查口径。
- */
-const excludedFiles = ['apps/linyaps/desktop-launcher/internal/toolchain/remote.go']
+const excludedPrefixes = ['vendor/', '.agents/notes/archived/']
+const excludedFiles: readonly string[] = []
 const gitOutputLimit = 64 * 1024 * 1024
 // One 41-byte line per object; 1.2 million objects produce about 49 MiB.
 const objectListingLimit = 1024 * 1024 * 1024

@@ -25,7 +25,7 @@ fi
 
 # ll-builder 用 setuid newuidmap 映射用户命名空间；集成终端的 NoNewPrivs 会让它失败，
 # 预检在必要时改走宿主透传包装。
-. apps/linyaps/desktop-launcher/linglong/ll-builder-preflight.sh
+. apps/linyaps/desktop-linglong/ll-builder-preflight.sh
 
 # 构建器把「拷不进去」降级成警告：之后照常 [Install Files]/[Commit Contents] 并导出
 # 产物，而包内那份文件停留在基础层的旧版本，两个环节都不报错（AUDIT N17）。因此保留
@@ -57,7 +57,7 @@ fi
 # 复用薄壳版的日志校验：它把未豁免的 'failed to copy' 一律判失败。本包产物里没有
 # webkit（那条豁免规则在此不会命中），所以同一条规则对 Electron 的共享库同样生效，
 # 不必再写一份只差豁免清单的实现。
-sh apps/linyaps/desktop-launcher/linglong/verify-builder-log.sh "$BUILD_LOG"
+sh apps/linyaps/desktop-linglong/verify-builder-log.sh "$BUILD_LOG"
 
 # depends 在 build 段之后才合并，日志里看不到它的落点，只能在合并产物树上断言。
 # 这里只断言、不改产物：导出树是提交层的物化副本，改它不会进包。
